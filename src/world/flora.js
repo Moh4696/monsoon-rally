@@ -297,7 +297,7 @@ function barkTextures() {
     },
     { aniso: 8 }
   );
-  const normal = normalFromHeight(256, (u, v) => ridge(u, v) + tileFbm2(u * 30, v * 10, 10, 3) * 0.12, 3.4, { aniso: 8 });
+  const normal = normalFromHeight(256, (u, v) => ridge(u, v) + tileFbm2(u * 30, v * 10, 10, 3) * 0.12, 2.0, { aniso: 8 });
   return { map, normal };
 }
 
@@ -1091,15 +1091,15 @@ export function build(ctx) {
   const mossTex = mossTexture();
 
   const teaMat = new THREE.MeshStandardMaterial({
-    map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.74, metalness: 0,
+    map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82, metalness: 0,
   });
-  applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.42, up: 0.6 });
+  applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.52, up: 0.6 });
   leafPatch(teaMat, { transl: 0.35, sway: 0.012, key: 'tea' });
 
   const heroMat = new THREE.MeshStandardMaterial({
-    map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.6, metalness: 0,
+    map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0,
   });
-  applyWet(heroMat, { amount: 0.6, darken: 0.68, gloss: 0.32, up: 0.5 });
+  applyWet(heroMat, { amount: 0.6, darken: 0.68, gloss: 0.48, up: 0.5 });
   leafPatch(heroMat, { transl: 0.3, sway: 0.012, key: 'hero' });
 
   const hedgeMat = new THREE.MeshStandardMaterial({
@@ -1108,26 +1108,26 @@ export function build(ctx) {
   applyWet(hedgeMat, { amount: 0.7, darken: 0.62, gloss: 0.25, up: 0.8 });
 
   const barkMat = new THREE.MeshStandardMaterial({
-    map: bark.map, normalMap: bark.normal, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.88, metalness: 0,
+    map: bark.map, normalMap: bark.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9, metalness: 0,
   });
   applyWet(barkMat, { amount: 0.55, darken: 0.6, gloss: 0.3, up: 0.35 });
 
   const canopyMat = new THREE.MeshStandardMaterial({
     map: oakTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.6, metalness: 0,
   });
-  applyWet(canopyMat, { amount: 0.7, darken: 0.64, gloss: 0.24, up: 0.6 });
+  applyWet(canopyMat, { amount: 0.6, darken: 0.66, gloss: 0.5, up: 0.6 });
   leafPatch(canopyMat, { transl: 0.45, sway: 0.004, key: 'oak' });
 
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, side: THREE.DoubleSide, vertexColors: true, roughness: 0.7, metalness: 0,
   });
-  applyWet(grassMat, { amount: 0.7, darken: 0.66, gloss: 0.24, up: 0.6 });
+  applyWet(grassMat, { amount: 0.6, darken: 0.68, gloss: 0.5, up: 0.6 });
   leafPatch(grassMat, { transl: 0.5, sway: 0.09, key: 'grass' });
 
   const fernMat = new THREE.MeshStandardMaterial({
     map: fernTex, alphaTest: 0.32, side: THREE.DoubleSide, vertexColors: true, roughness: 0.62, metalness: 0,
   });
-  applyWet(fernMat, { amount: 0.75, darken: 0.64, gloss: 0.22, up: 0.6 });
+  applyWet(fernMat, { amount: 0.6, darken: 0.66, gloss: 0.5, up: 0.6 });
   leafPatch(fernMat, { transl: 0.5, sway: 0.05, key: 'fern' });
 
   const mossMat = new THREE.MeshStandardMaterial({ map: mossTex, vertexColors: true, roughness: 0.92, metalness: 0 });
@@ -1169,8 +1169,10 @@ export function build(ctx) {
   const clearOfTrunks = (list) => list.filter((b) => !trees.list.some((t) => Math.hypot(b.x - t.x, b.z - t.z) < 1.25));
   tea = clearOfTrunks(tea);
 
-  // anchor: a tea bush beside a silver oak trunk, 1.5 m from the foliage_close camera
-  const anchorTarget = isMini ? 62 : F.terraces.s0 + 90;
+  // anchor: a tea bush beside a silver oak trunk, 1.5 m from the foliage_close
+  // camera. That view parks the car at terraces.s0 + 90 with its headlights on,
+  // so the anchor sits a little further down the road, out of the beam.
+  const anchorTarget = isMini ? 62 : F.terraces.s0 + 118;
   let anchorBush = null, anchorCost = 1e9;
   for (const b of tea) {
     const cost = Math.abs(b.s - anchorTarget) + Math.max(0, b.edge - 9) * 3 + (b.tier === 0 ? 0 : 4);
@@ -1358,7 +1360,6 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
   const half = Math.min((b.maxX - b.minX) / 2, (b.maxZ - b.minZ) / 2);
   const Rin = Math.max(half + 180, 620); // first ridge, inside or just beyond the far terrain grid
-  const apronR0 = half + 120; // apron starts well inside the terrain grid, so there is never a hole
   const gb = new GeoBuilder(true);
   // tallest to the west (-X) and north (-Z)
   const boost = (dx, dz) => 1 + 0.75 * Math.max(0, -dx) + 0.6 * Math.max(0, -dz);
@@ -1367,11 +1368,13 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
     for (let i = 0; i <= na; i++) {
       const th = (i / na) * Math.PI * 2;
       const dx = Math.cos(th), dz = Math.sin(th);
+      const ra = typeof r0 === 'function' ? r0(dx, dz) : r0;
+      const rb = typeof r1 === 'function' ? r1(dx, dz) : r1;
       for (let j = 0; j <= nr; j++) {
         const t = j / nr;
-        const r = r0 + (r1 - r0) * t;
+        const r = ra + (rb - ra) * t;
         const x = cx + dx * r, z = cz + dz * r;
-        const y = yFn(x, z, t, dx, dz);
+        const y = yFn(x, z, t, dx, dz, r);
         const c = colFn(x, z, t);
         const uv = uvFn ? uvFn(i, na, t) : [0, 0];
         gb.vert(x, y, z, 0, 1, 0, uv[0], uv[1], c[0], c[1], c[2], mistFn(t, y));
@@ -1385,10 +1388,17 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
       }
     }
   };
-  // apron: a misty valley floor under everything beyond the terrain grid. It
-  // starts just above the grid's own height so the grid edge never shows as a
-  // cliff, then sinks away behind the first ridge.
-  strip(96, 8, apronR0, Rin + 2100, (x, z, t) => st.fieldY(x, z) + 1.5 - 34 * smoothstep(0.1, 0.32, t), () => 1, () => [0.05, 0.075, 0.05]);
+  // apron: a misty floor that takes over from the terrain grid. It starts 80 m
+  // inside the grid's outer edge and follows the ground exactly there, so the
+  // grid's edge never shows as a brown wall, then sinks away behind the ridges.
+  const gHx = (b.maxX - b.minX) / 2 + 200, gHz = (b.maxZ - b.minZ) / 2 + 200;
+  const edgeDist = (dx, dz) => Math.min(Math.abs(dx) > 1e-6 ? gHx / Math.abs(dx) : 1e9, Math.abs(dz) > 1e-6 ? gHz / Math.abs(dz) : 1e9);
+  strip(
+    160, 22, edgeDist, Rin + 2100,
+    (x, z, t, dx, dz, r) => ctx.heightAt(x, z) + 0.4 - 34 * smoothstep(0, 220, r - edgeDist(dx, dz)),
+    () => 1,
+    () => [0.05, 0.075, 0.05]
+  );
   const rings = [
     { r0: Rin, r1: Rin + 240, ang: 4.0, na: 200 },
     { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 200 },
