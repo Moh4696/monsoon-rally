@@ -106,9 +106,9 @@ function makeTextures() {
     (g, w, h) => {
       const grd = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
       grd.addColorStop(0, '#ffffff');
-      grd.addColorStop(0.28, '#d2d2d2');
-      grd.addColorStop(0.62, '#787878');
-      grd.addColorStop(1, '#2c2c2c');
+      grd.addColorStop(0.22, '#c8c8c8');
+      grd.addColorStop(0.55, '#5c5c5c');
+      grd.addColorStop(1, '#1c1c1c');
       g.fillStyle = grd;
       g.fillRect(0, 0, w, h);
       g.globalAlpha = 0.3;
@@ -1030,9 +1030,9 @@ export function update(dt, ctx) {
 
   // --- lamp glow: the reflector and the bulb carry it, the lens only hazes ---
   const glow = (mats, k) => {
-    mats.reflector.emissiveIntensity = k * (night ? 2.3 : 1.05);
+    mats.reflector.emissiveIntensity = k * (night ? 1.55 : 1.05);
     mats.bulb.emissiveIntensity = k * (night ? 9 : 4);
-    mats.lens.emissiveIntensity = k * (night ? 0.5 : 0.22);
+    mats.lens.emissiveIntensity = k * (night ? 0.3 : 0.22);
   };
   glow(S.lamps.headMats, on);
   glow(S.lamps.podMats, pod);
