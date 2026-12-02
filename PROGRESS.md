@@ -67,6 +67,21 @@ Rubric scoring per iteration (1 to 13, pass/fail). A maybe is a fail.
 - Fix list for iteration 1: everything. Phase 1 asset agents take over the
   look; the lead integrates.
 
+## Drive baseline (placeholder physics, iteration 0)
+
+`shots/leadcheck/iter_1/drive.json`:
+
+- fps p50 59.9, p5 30.0, frame p95 33.3 ms (measured while four other agents
+  were rendering on the same GPU, so the p5 is contention, not the scene)
+- suspension jitter 0.43 cm RMS above 3 Hz at 70 km/h (limit 1.5)
+- deepest wheel penetration 0.00 cm (limit 2)
+- autopilot finishes in 131.6 s, splits 42.67 / 92.92
+- impacts at 40 km/h: tree stops the car (3.9 km/h after contact), gate stops
+  the car (6.9 km/h), wall does NOT (42.4 km/h after contact: the test geometry
+  is an 11 degree glancing blow on a wall parallel to the road, and the car
+  slides along it). The handling agent must make wall contact scrub speed.
+- spline continuous, road runs to the gate
+
 ## Known issues to carry into Phase 2
 
 - The terrain mesh must be pushed down under the road ribbon and the ribbon
