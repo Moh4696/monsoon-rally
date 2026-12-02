@@ -137,7 +137,7 @@ export function createLookdevPad(ctx) {
   );
   const waterMat = new THREE.MeshPhysicalMaterial({
     color: 0x0b0f12,
-    roughness: 0.04,
+    roughness: 0.1,
     metalness: 0,
     transparent: true,
     alphaMap: mask,

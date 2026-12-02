@@ -73,7 +73,7 @@ export function build(ctx) {
   n8ao.configuration.color = new THREE.Color(0.02, 0.03, 0.04);
   composer.addPass(n8ao);
 
-  bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.72, 0.92);
+  bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.34, 0.7, 1.0);
   composer.addPass(bloom);
 
   output = new OutputPass();
@@ -95,7 +95,7 @@ export function build(ctx) {
   ctx.events.on('time', (t) => {
     // dusk is exposed a touch brighter; night leans on the lamps
     r.toneMappingExposure = t === 'night' ? 1.15 : 1.0;
-    bloom.strength = t === 'night' ? 0.55 : 0.42;
+    bloom.strength = t === 'night' ? 0.5 : 0.34;
     n8ao.configuration.intensity = t === 'night' ? 2.0 : 2.4;
   });
 }
