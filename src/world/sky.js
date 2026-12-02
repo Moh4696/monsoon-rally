@@ -51,8 +51,8 @@ const frag = /* glsl */ `
     vec2 sH = normalize(uSunDir.xz);
     float az = dot(dH, sH);
     // a broad warm arc along the western horizon with a brighter core
-    float lobe = pow(max(0.5 + 0.5 * az, 0.0), 2.5);
-    float core = pow(max(az, 0.0), 10.0);
+    float lobe = pow(max(0.5 + 0.5 * az, 0.0), 2.0);
+    float core = pow(max(az, 0.0), 12.0);
 
     // --- clear-air gradient under the deck ---
     vec3 zen = mix(vec3(0.070, 0.100, 0.145), vec3(0.0040, 0.0060, 0.0110), uNight);
@@ -71,8 +71,8 @@ const frag = /* glsl */ `
     float cover = smoothstep(0.36, 0.62, dens);
     float thick = smoothstep(0.50, 0.78, dens);
 
-    vec3 cLight = mix(vec3(0.300, 0.335, 0.370), vec3(0.0170, 0.0230, 0.0330), uNight);
-    vec3 cDark = mix(vec3(0.080, 0.095, 0.120), vec3(0.0035, 0.0050, 0.0085), uNight);
+    vec3 cLight = mix(vec3(0.275, 0.305, 0.340), vec3(0.0170, 0.0230, 0.0330), uNight);
+    vec3 cDark = mix(vec3(0.062, 0.075, 0.098), vec3(0.0035, 0.0050, 0.0085), uNight);
     vec3 cloud = mix(cLight, cDark, thick);
     // dusk: the cloud bases catch the last warm light on the sun side
     cloud += vec3(1.0, 0.50, 0.22) * lobe * 0.30 * (1.0 - thick * 0.7) * exp(-hc * 3.5) * (1.0 - uNight);
@@ -87,16 +87,18 @@ const frag = /* glsl */ `
     col = mix(col, cloud, cover * mix(0.35, 1.0, horizonFade));
 
     // --- warm glow in the gaps low in the west ---
-    vec3 warm = mix(vec3(1.0, 0.46, 0.19), vec3(1.0, 0.74, 0.44), core);
-    col += warm * (0.50 * lobe + 0.85 * core) * exp(-hc * 6.0) * (1.0 - 0.72 * cover) * 0.72 * (1.0 - uNight);
+    vec3 warm = mix(vec3(1.0, 0.38, 0.13), vec3(1.0, 0.55, 0.24), core);
+    col += warm * (0.50 * lobe + 0.55 * core) * exp(-hc * 5.0) * (1.0 - 0.60 * cover) * 0.85 * (1.0 - uNight);
 
-    // --- rain haze hugging the horizon, matched to the fog colour ---
-    col = mix(col, uHaze, exp(-hc * 15.0) * 0.86);
+    // --- rain haze hugging the horizon, matched to the fog colour away from the
+    //     sun and warmed up toward it ---
+    vec3 hazeCol = mix(uHaze, vec3(0.62, 0.30, 0.14), lobe * 0.90 * (1.0 - uNight));
+    col = mix(col, hazeCol, exp(-hc * 15.0) * 0.86);
 
     // --- below the horizon: haze for the visible dome, dark wet ground for the
     //     environment dome so reflections do not glow from underneath ---
-    vec3 ground = mix(vec3(0.028, 0.033, 0.038) * (1.0 - 0.6 * uNight), uHaze, 1.0 - uEnv);
-    col = mix(col, ground, smoothstep(0.015, -0.05, h));
+    vec3 ground = mix(hazeCol, vec3(0.028, 0.033, 0.038) * (1.0 - 0.6 * uNight), uEnv);
+    col = mix(col, ground, smoothstep(0.02, -0.07, h));
 
     col *= mix(1.0, 0.85, uEnv);
     gl_FragColor = vec4(col, 1.0);
@@ -108,7 +110,7 @@ function makeDome(radius, env) {
       uNight: { value: 0 },
       uTime: { value: 0 },
       uEnv: { value: env ? 1 : 0 },
-      uSunDir: { value: new THREE.Vector3(0.76, 0.26, -0.6).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.836, 0.259, -0.483).normalize() },
       uHaze: { value: new THREE.Color().setRGB(0.2, 0.23, 0.26) },
     },
     vertexShader: vert,

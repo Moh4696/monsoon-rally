@@ -12,12 +12,12 @@ import { LAYER_NO_REFLECT } from '../lib/reflection.js';
 import { CAR } from '../lib/carSpec.js';
 import { makeRng, hash2 } from '../lib/rng.js';
 
-const RAIN_COUNT = 8000;
+const RAIN_COUNT = 12000;
 const RAIN_BOX = 26;
 const SPLASH_COUNT = 320;
 const CROWN_COUNT = 160;
 const SPLASH_RANGE = 34;
-const PUFF_COUNT = 70;
+const PUFF_COUNT = 90;
 const PUFF_BOX = 320;
 const LAMPS = 6;
 
@@ -52,7 +52,7 @@ const LAMP_GLSL = /* glsl */ `
       float d2 = dot(v, v);
       float c = dot(v, uLampDir[i]) / max(sqrt(d2), 0.001);
       float cone = smoothstep(uLampCos[i], uLampCos[i] + 0.10, c);
-      s += uLampPow[i] * cone / (1.0 + 0.05 * d2);
+      s += uLampPow[i] * cone / (1.5 + 0.05 * d2);
     }
     return s;
   }`;
@@ -153,8 +153,8 @@ export function build(ctx) {
 
   // --- fog: rain haze everywhere, pooled in the valleys by the height term ---
   const roadMin = stageMinY(ctx.stage);
-  fogBaseY = roadMin - 4;
-  mistBaseY = roadMin - 7;
+  fogBaseY = roadMin - 3;
+  mistBaseY = roadMin - 5;
   patchFogChunks(fogBaseY, 0.07, 0.7);
   fog = new THREE.FogExp2(0x000000, 0.0028);
   scene.fog = fog;
@@ -189,9 +189,9 @@ export function build(ctx) {
     proxies.push(s);
     return s;
   };
-  mkProxy(260, 0.55, 0.7);
-  mkProxy(260, 0.55, 0.7);
-  mkProxy(420, 0.42, 0.6);
+  mkProxy(220, 0.55, 0.7);
+  mkProxy(220, 0.55, 0.7);
+  mkProxy(360, 0.42, 0.6);
 
   // --- rain: a camera-locked volume of instanced streaks ---
   const rainGeo = quadGeometry(RAIN_COUNT, () => rng.next());
@@ -223,13 +223,13 @@ export function build(ctx) {
         vec3 toCam = uCam - p;
         float dist = length(toCam);
         vec3 side = normalize(cross(fall, toCam / max(dist, 0.001)));
-        float len = 0.42 + aSeed.w * 0.5;
+        float len = 0.36 + aSeed.w * 0.42;
         float w = 0.006 + 0.007 * fract(aSeed.w * 7.31);
         float wEff = max(w, uPix * dist * 1.25);
         vec3 wp = p + fall * (position.y * len) + side * (position.x * wEff);
         vec4 mv = viewMatrix * vec4(wp, 1.0);
         vA = smoothstep(0.5, 2.2, dist) * (1.0 - smoothstep(uBox * 0.36, uBox * 0.5, dist)) * (w / wEff);
-        vLit = min(lampLight(p), 1.6);
+        vLit = min(lampLight(p), 1.2);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
@@ -309,7 +309,7 @@ export function build(ctx) {
         float size = (0.10 + 0.13 * aSSeed) * (1.0 + dist * 0.05) * (0.3 + 0.7 * vPh);
         float px = size / max(uPix * dist, 1e-5);
         size = max(size, 3.2 * uPix * dist);
-        vFade = smoothstep(1.2, 3.5, px) * (1.0 - smoothstep(13.0, 17.0, dist));
+        vFade = smoothstep(1.2, 3.5, px) * (1.0 - smoothstep(13.0, 17.0, dist)) * smoothstep(0.4, 1.3, dist);
         vLit = min(lampLight(c + vec3(0.0, 0.05, 0.0)), 1.4);
         vec3 wp = c + vec3(position.x, 0.0, position.y) * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -324,13 +324,14 @@ export function build(ctx) {
       varying float vLit;
       void main() {
         float r = length(vUv - 0.5) * 2.0;
-        float ring = smoothstep(0.60, 0.82, r) * (1.0 - smoothstep(0.86, 1.0, r));
+        float ring = smoothstep(0.55, 0.80, r) * (1.0 - smoothstep(0.84, 1.0, r));
         float inner = (1.0 - smoothstep(0.0, 0.6, r)) * 0.4 * (1.0 - vPh);
-        float a = (ring + inner) * pow(1.0 - vPh, 1.4) * vFade;
+        float a = (ring + inner) * pow(1.0 - vPh, 1.2) * vFade;
         gl_FragColor = vec4(uColor + uLampColor * vLit, clamp(a * (uOpacity + vLit * 0.5), 0.0, 1.0));
       }`,
     transparent: true,
     depthWrite: false,
+    side: THREE.DoubleSide,
     fog: false,
   });
   crownMat = new THREE.ShaderMaterial({
@@ -350,9 +351,9 @@ export function build(ctx) {
         vec3 c = aSplash.xyz;
         float dist = length(c - uCam);
         float grow = 0.35 + 0.65 * min(vPh * 2.6, 1.0);
-        float w = (0.05 + 0.05 * aSSeed) * (1.0 + dist * 0.05) * grow;
-        float hgt = (0.07 + 0.07 * fract(aSSeed * 5.7)) * (1.0 + dist * 0.04) * grow;
-        vFade = (1.0 - smoothstep(9.0, 14.0, dist)) * smoothstep(0.6, 1.6, dist);
+        float w = (0.022 + 0.022 * aSSeed) * (1.0 + dist * 0.035) * grow;
+        float hgt = (0.032 + 0.03 * fract(aSSeed * 5.7)) * (1.0 + dist * 0.03) * grow;
+        vFade = (1.0 - smoothstep(8.0, 13.0, dist)) * smoothstep(1.0, 2.2, dist);
         vLit = min(lampLight(c + vec3(0.0, 0.05, 0.0)), 1.4);
         vec4 mv = viewMatrix * vec4(c, 1.0);
         mv.xy += vec2(position.x * w, (position.y + 0.5) * hgt);
@@ -419,7 +420,7 @@ export function build(ctx) {
         void main() {
           vec2 p = vW.xz * 0.011 + vec2(uTime * 0.010, uTime * 0.004) + vW.y * 0.37;
           float n = fbm4(p) * 0.7 + fbm4(p * 3.1 + 11.0) * 0.3;
-          float a = smoothstep(0.34, 0.72, n);
+          float a = smoothstep(0.30, 0.66, n);
           float r = length(vW.xz - uCam.xz);
           a *= 1.0 - smoothstep(230.0, 430.0, r);
           a *= smoothstep(8.0, 30.0, r);
@@ -462,12 +463,12 @@ export function build(ctx) {
           p.x += uTime * 0.9;
           p.z += uTime * 0.35;
           p.xz = mod(p.xz - uCam.xz, uBox) - uBox * 0.5 + uCam.xz;
-          p.y = uMistY + aSeed.y * 17.0 - 1.0;
-          float size = 46.0 + aSeed.w * 62.0;
+          p.y = uMistY + aSeed.y * 16.0 - 1.0;
+          float size = 60.0 + aSeed.w * 70.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float dist = length(mv.xyz);
-          mv.xy += position.xy * size;
-          vA = smoothstep(26.0, 70.0, dist) * (1.0 - smoothstep(uBox * 0.34, uBox * 0.5, dist));
+          mv.xy += position.xy * vec2(size, size * 0.30);
+          vA = smoothstep(22.0, 62.0, dist) * (1.0 - smoothstep(uBox * 0.34, uBox * 0.5, dist));
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -480,10 +481,10 @@ export function build(ctx) {
         ${NOISE}
         void main() {
           vec2 q = vUv - 0.5;
-          float r = length(q * vec2(1.0, 1.7)) * 2.0;
-          float fall = 1.0 - smoothstep(0.12, 1.0, r);
-          float n = fbm4(vUv * 3.0 + vSeed * 20.0 + vec2(uTime * 0.02, 0.0));
-          float a = fall * fall * smoothstep(0.22, 0.72, n + fall * 0.45) * vA;
+          float r = length(q) * 2.0;
+          float fall = 1.0 - smoothstep(0.10, 1.0, r);
+          float n = fbm4(vUv * vec2(4.0, 1.6) + vSeed * 20.0 + vec2(uTime * 0.02, 0.0));
+          float a = fall * fall * smoothstep(0.20, 0.66, n + fall * 0.5) * vA;
           gl_FragColor = vec4(uColor, a * uOpacity);
         }`,
       transparent: true,
@@ -505,26 +506,27 @@ export function build(ctx) {
     mist: { sheets, puffs, baseY: mistBaseY },
     setTime(t) {
       night = t === 'night';
-      key.intensity = night ? 0.22 : 4.2;
+      key.intensity = night ? 0.55 : 3.9;
       key.color.setRGB(night ? 0.2 : 1.0, night ? 0.28 : 0.62, night ? 0.42 : 0.38);
       key.castShadow = !night;
-      hemi.intensity = night ? 0.4 : 1.5;
+      hemi.intensity = night ? 0.85 : 1.65;
       hemi.color.setRGB(night ? 0.1 : 0.36, night ? 0.14 : 0.45, night ? 0.22 : 0.56);
       hemi.groundColor.setRGB(night ? 0.012 : 0.06, night ? 0.014 : 0.045, night ? 0.02 : 0.035);
-      fog.color.setRGB(night ? 0.016 : 0.2, night ? 0.022 : 0.23, night ? 0.032 : 0.26);
+      fog.color.setRGB(night ? 0.02 : 0.2, night ? 0.028 : 0.23, night ? 0.042 : 0.26);
       fog.density = night ? 0.0036 : 0.0028;
       rainMat.uniforms.uColor.value.setRGB(night ? 0.2 : 0.62, night ? 0.25 : 0.68, night ? 0.33 : 0.74);
       rainMat.uniforms.uOpacity.value = night ? 0.2 : 0.32;
       for (const m of [splashMat, crownMat]) {
         m.uniforms.uColor.value.setRGB(night ? 0.2 : 0.72, night ? 0.25 : 0.77, night ? 0.33 : 0.82);
-        m.uniforms.uOpacity.value = night ? 0.3 : 0.5;
       }
+      splashMat.uniforms.uOpacity.value = night ? 0.28 : 0.62;
+      crownMat.uniforms.uOpacity.value = night ? 0.2 : 0.4;
       for (const m of [sheetMat, puffMat]) {
-        m.uniforms.uColor.value.setRGB(night ? 0.035 : 0.42, night ? 0.046 : 0.46, night ? 0.064 : 0.5);
+        m.uniforms.uColor.value.setRGB(night ? 0.05 : 0.5, night ? 0.065 : 0.54, night ? 0.09 : 0.58);
       }
-      sheetMat.uniforms.uOpacity.value = night ? 0.26 : 0.34;
-      puffMat.uniforms.uOpacity.value = night ? 0.24 : 0.3;
-      lampGain = night ? 1 : 0.12;
+      sheetMat.uniforms.uOpacity.value = night ? 0.42 : 0.46;
+      puffMat.uniforms.uOpacity.value = night ? 0.45 : 0.8;
+      lampGain = night ? 1 : 0.05;
       if (ctx.sky && ctx.sky.setHaze) ctx.sky.setHaze(fog.color);
     },
   };
@@ -546,10 +548,10 @@ function updateLamps(ctx) {
     lampU.uLampPow.value[i] = power * gain;
   };
   const hl = CAR.headlamp;
-  put(0, -hl.x, hl.y, hl.z - 0.02, on ? 6 : 0);
-  put(1, hl.x, hl.y, hl.z - 0.02, on ? 6 : 0);
+  put(0, -hl.x, hl.y, hl.z - 0.02, on ? 4.5 : 0);
+  put(1, hl.x, hl.y, hl.z - 0.02, on ? 4.5 : 0);
   const lp = CAR.lightPod;
-  for (let i = 0; i < 4; i++) put(2 + i, (i - 1.5) * lp.spacing, lp.y, lp.z - 0.04, pod ? 7 : 0);
+  for (let i = 0; i < 4; i++) put(2 + i, (i - 1.5) * lp.spacing, lp.y, lp.z - 0.04, pod ? 5 : 0);
 
   // stand-in lamps for scenes without lights.js (the weather lookdev)
   const own = !ctx.modules || !ctx.modules.lights;
@@ -597,7 +599,7 @@ export function update(dt, ctx) {
   sheets.updateMatrixWorld();
 
   // keep the shadow frustum on the car, leading it a little along its heading
-  const sun = ctx.sky ? ctx.sky.sunDir : v3.set(0.76, 0.26, -0.6).normalize();
+  const sun = ctx.sky ? ctx.sky.sunDir : v3.set(0.836, 0.259, -0.483).normalize();
   const car = ctx.car;
   fwd.set(0, 0, -1).applyQuaternion(car.root.quaternion);
   const lead = Math.min(18, Math.abs(car.speed || 0) * 0.6);
