@@ -328,7 +328,7 @@ function buildStones(ctx, rng) {
     pa.setXYZ(i, x * k, y * k * 0.62, z * k);
   }
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x6f5a4c, roughness: 0.9, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8a7566, roughness: 0.88, metalness: 0 });
   applyWetness(mat, { amount: 0.7, darken: 0.6, gloss: 0.2 });
   const spots = [];
   for (let i = 0; i < 1500; i++) {
@@ -348,7 +348,7 @@ function buildStones(ctx, rng) {
     for (const side of [-1, 1]) {
       const d = side * (p.halfWidth + 0.2 + rng.next() * 0.9);
       const x = p.x + p.rx * d, z = p.z + p.rz * d;
-      spots.push([x, ctx.heightAt(x, z) + 0.06, z, 0.11 + rng.next() * 0.15, rng.next() * 6.28]);
+      spots.push([x, ctx.heightAt(x, z) + 0.04, z, 0.07 + rng.next() * 0.09, rng.next() * 6.28]);
     }
   }
   stones = new THREE.InstancedMesh(geo, mat, spots.length);
@@ -391,13 +391,13 @@ function buildFord(ctx) {
   const flow = normalFromHeight(256, (u, v) => tileFbm2(u * 8, v * 8, 8, 3) * 0.5 + 0.5, 2.2, { repeat: [3, 3] });
   waterMat = new THREE.MeshPhysicalMaterial({
     color: 0x141b1c,
-    roughness: 0.09,
+    roughness: 0.2,
     metalness: 0,
     transparent: true,
     opacity: 0.86,
     normalMap: flow,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    envMapIntensity: 0.55,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    envMapIntensity: 0.4,
   });
   const refl = ctx.reflection;
   patchMaterial(waterMat, 'ford', (shader) => {
@@ -426,7 +426,7 @@ function buildFord(ctx) {
   float rk = uReflStrength * (1.0 - smoothstep(0.0, 0.6, abs(vWorldY - uReflPlaneY)));
   vec3 refl = texture2DProj(tRefl, vReflCoord).rgb;
   float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
-  outgoingLight += refl * fres * rk * 0.4;
+  outgoingLight += refl * fres * rk * 0.3;
 }
 #include <opaque_fragment>`
       );
@@ -480,7 +480,7 @@ function buildSpray(ctx) {
       varying float vA;
       void main() {
         float a = texture2D(uTex, vUv).a * vA;
-        gl_FragColor = vec4(uLight, a * 0.3);
+        gl_FragColor = vec4(uLight, a * 0.24);
       }`,
     transparent: true,
     depthWrite: false,
@@ -522,7 +522,7 @@ function updateSpray(dt, ctx) {
       if (!w.onGround) continue;
       const sp = Math.abs(car.speed);
       const inWater = w.inWater;
-      const rate = inWater ? 240 : sp > 9 ? Math.min(70, (sp - 9) * 2.4) * (0.4 + w.slip) : 0;
+      const rate = inWater ? 420 : sp > 9 ? Math.min(90, (sp - 9) * 3) * (0.4 + w.slip) : 0;
       const n = rate * dt;
       let count = Math.floor(n) + (rand.next() < n % 1 ? 1 : 0);
       while (count-- > 0) {
@@ -533,10 +533,10 @@ function updateSpray(dt, ctx) {
         spawn(
           bx, w.contact.y + 0.05, bz,
           car.vel.x * 0.35 + right.x * side * rand.range(0.5, 3.2) * k + fwd.x * rand.range(-1, 1) * k,
-          rand.range(1.2, 4.6) * (inWater ? 1.5 : 0.6),
+          rand.range(1.2, 5.2) * (inWater ? 1.6 : 0.6),
           car.vel.z * 0.35 + right.z * side * rand.range(0.5, 3.2) * k + fwd.z * rand.range(-1, 1) * k,
           rand.range(0.5, 1.1) * (inWater ? 1.3 : 1),
-          inWater ? rand.range(0.16, 0.42) : rand.range(0.08, 0.2)
+          rand.chance(0.12) ? rand.range(0.5, 0.9) : inWater ? rand.range(0.06, 0.2) : rand.range(0.04, 0.12)
         );
       }
     }

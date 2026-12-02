@@ -286,13 +286,13 @@ function barkTextures() {
     (u, v) => {
       const a = ridge(u, v);
       const b = tileFbm2(u * 30 + 5.1, v * 10 + 2.3, 10, 3) * 0.5 + 0.5;
-      let r = 0.16 + 0.15 * a + 0.05 * b;
-      let g = 0.145 + 0.135 * a + 0.045 * b;
-      let bl = 0.13 + 0.12 * a + 0.04 * b;
-      const li = smoothstep(0.64, 0.82, tileFbm2(u * 3 + 1.7, v * 3 - 0.4, 3, 3) * 0.5 + 0.5) * 0.5;
-      r = r * (1 - li) + 0.34 * li;
-      g = g * (1 - li) + 0.37 * li;
-      bl = bl * (1 - li) + 0.31 * li;
+      let r = 0.17 + 0.09 * a + 0.04 * b;
+      let g = 0.155 + 0.085 * a + 0.036 * b;
+      let bl = 0.14 + 0.075 * a + 0.032 * b;
+      const li = smoothstep(0.66, 0.84, tileFbm2(u * 3 + 1.7, v * 3 - 0.4, 3, 3) * 0.5 + 0.5) * 0.42;
+      r = r * (1 - li) + 0.27 * li;
+      g = g * (1 - li) + 0.29 * li;
+      bl = bl * (1 - li) + 0.25 * li;
       return [r, g, bl];
     },
     { aniso: 8 }
@@ -417,22 +417,28 @@ function hillPatch(mat) {
     shader.uniforms.uHillHaze = uHaze;
     shader.uniforms.uHillK = { value: 1 / 520 };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float aMist;\nvarying float vMist;\nvarying vec3 vHillPos;`)
+      .replace('#include <common>', `#include <common>\nattribute float aMist;\nvarying float vMist;\nvarying vec3 vHillPos;\nvarying vec3 vHillN;`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vMist = aMist;
-vHillPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+vHillPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vHillN = normalize(mat3(modelMatrix) * normal);`
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uHillHaze;\nuniform float uHillK;\nvarying float vMist;\nvarying vec3 vHillPos;`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uHillHaze;\nuniform float uHillK;\nvarying float vMist;\nvarying vec3 vHillPos;\nvarying vec3 vHillN;`)
       .replace(
         '#include <fog_fragment>',
         `{
   float fDist = length(vHillPos - cameraPosition);
   float fHaze = 1.0 - exp(-fDist * uHillK);
   fHaze = clamp(fHaze + vMist * 0.55 * (1.0 - fHaze), 0.0, 1.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, uHillHaze, fHaze);
+  // A ridge this far away is read through the haze, not by the key light: a cool
+  // tone a little darker than the haze itself, shaped by the slope. This also
+  // keeps the ridges consistent between dusk and night, because the haze colour
+  // follows the fog.
+  float fForm = 0.6 + 0.4 * clamp(normalize(vHillN).y, 0.0, 1.0);
+  gl_FragColor.rgb = mix(uHillHaze * (0.16 * fForm), uHillHaze, fHaze);
 }`
       );
   });
@@ -545,14 +551,14 @@ function teaLeafCloudGeo(rng, count) {
     const x = rng.range(-TEA_LEN / 2, TEA_LEN / 2);
     const a = rng.range(0.1, Math.PI - 0.1);
     const p = teaPoint(a, x), n = teaNormal(a, x);
-    const out = rng.range(0.03, 0.13);
+    const out = rng.range(0.02, 0.08);
     const c = [p[0] + n[0] * out, p[1] + n[1] * out, p[2] + n[2] * out];
     const t1 = norm(cross(n, [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)]));
     const t2 = cross(n, t1);
     const rot = rng.range(0, Math.PI * 2);
     const ax = [t1[0] * Math.cos(rot) + t2[0] * Math.sin(rot), t1[1] * Math.cos(rot) + t2[1] * Math.sin(rot), t1[2] * Math.cos(rot) + t2[2] * Math.sin(rot)];
     const sd = cross(n, ax);
-    const len = rng.range(0.09, 0.15), wid = len * rng.range(0.4, 0.5);
+    const len = rng.range(0.07, 0.11), wid = len * rng.range(0.4, 0.5);
     const fold = wid * 0.2;
     const shade = 0.55 + 0.6 * clamp(p[1] / TEA_HGT, 0, 1);
     const hue = rng.range(0.78, 1.2);
@@ -1088,13 +1094,13 @@ export function build(ctx) {
     map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.74, metalness: 0,
   });
   applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.42, up: 0.6 });
-  leafPatch(teaMat, { transl: 0.6, sway: 0.012, key: 'tea' });
+  leafPatch(teaMat, { transl: 0.35, sway: 0.012, key: 'tea' });
 
   const heroMat = new THREE.MeshStandardMaterial({
-    map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.45, metalness: 0,
+    map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.6, metalness: 0,
   });
-  applyWet(heroMat, { amount: 0.85, darken: 0.66, gloss: 0.16, up: 0.5 });
-  leafPatch(heroMat, { transl: 0.75, sway: 0.012, key: 'hero' });
+  applyWet(heroMat, { amount: 0.6, darken: 0.68, gloss: 0.32, up: 0.5 });
+  leafPatch(heroMat, { transl: 0.3, sway: 0.012, key: 'hero' });
 
   const hedgeMat = new THREE.MeshStandardMaterial({
     map: hedge.map, normalMap: hedge.normal, normalScale: new THREE.Vector2(1.4, 1.4), vertexColors: true, roughness: 0.7, metalness: 0,
@@ -1110,19 +1116,19 @@ export function build(ctx) {
     map: oakTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.6, metalness: 0,
   });
   applyWet(canopyMat, { amount: 0.7, darken: 0.64, gloss: 0.24, up: 0.6 });
-  leafPatch(canopyMat, { transl: 0.7, sway: 0.004, key: 'oak' });
+  leafPatch(canopyMat, { transl: 0.45, sway: 0.004, key: 'oak' });
 
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, side: THREE.DoubleSide, vertexColors: true, roughness: 0.7, metalness: 0,
   });
   applyWet(grassMat, { amount: 0.7, darken: 0.66, gloss: 0.24, up: 0.6 });
-  leafPatch(grassMat, { transl: 0.8, sway: 0.09, key: 'grass' });
+  leafPatch(grassMat, { transl: 0.5, sway: 0.09, key: 'grass' });
 
   const fernMat = new THREE.MeshStandardMaterial({
     map: fernTex, alphaTest: 0.32, side: THREE.DoubleSide, vertexColors: true, roughness: 0.62, metalness: 0,
   });
   applyWet(fernMat, { amount: 0.75, darken: 0.64, gloss: 0.22, up: 0.6 });
-  leafPatch(fernMat, { transl: 0.8, sway: 0.05, key: 'fern' });
+  leafPatch(fernMat, { transl: 0.5, sway: 0.05, key: 'fern' });
 
   const mossMat = new THREE.MeshStandardMaterial({ map: mossTex, vertexColors: true, roughness: 0.92, metalness: 0 });
   applyWet(mossMat, { amount: 0.6, darken: 0.62, gloss: 0.3, up: 0.8 });

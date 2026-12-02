@@ -109,12 +109,12 @@ const VIEWS = {
     setup(c) {
       setTime('dusk');
       const f = c.stage.features;
-      c.car.place(f.splash.s - 22, 0, 78);
+      c.car.place(f.splash.s - 15, 0, 78);
       c.car.odo = 1100;
       c.inputOverride = { throttle: 0.7, brake: 0, steer: 0, handbrake: false };
       const side = (c.road && c.road.splashCamSide) ?? 5.5;
-      const cam = stagePoint(f.splash.s + 2, side, 1.1);
-      const tgt = stagePoint(f.splash.s - 1, 0, 0.7);
+      const cam = stagePoint(f.splash.s + 9, side, 1.0);
+      const tgt = stagePoint(f.splash.s + 4, 0, 0.7);
       c.debugView = { pos: cam, target: tgt, fov: 40 };
     },
   },
