@@ -415,7 +415,7 @@ function leafPatch(mat, { transl = 0.5, sway = 0.02, key = 'leaf' }) {
 function hillPatch(mat) {
   patchMaterial(mat, 'flora-hills', (shader) => {
     shader.uniforms.uHillHaze = uHaze;
-    shader.uniforms.uHillK = { value: 1 / 650 };
+    shader.uniforms.uHillK = { value: 1 / 520 };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float aMist;\nvarying float vMist;\nvarying vec3 vHillPos;`)
       .replace(
@@ -445,7 +445,7 @@ function teaPoint(a, x, shrink = 1) {
   const ca = Math.cos(a), sa = Math.max(Math.sin(a), 0);
   const ex = 0.72;
   const ax = Math.abs(x) / (TEA_LEN / 2);
-  const endK = ax > 0.72 ? 0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - Math.pow((ax - 0.72) / 0.28, 2))) : 1;
+  const endK = ax > 0.8 ? 0.82 + 0.18 * Math.sqrt(Math.max(0, 1 - Math.pow((ax - 0.8) / 0.2, 2))) : 1;
   const k = shrink * endK;
   return [x, TEA_HGT * Math.pow(sa, ex) * k, (TEA_WID / 2) * Math.sign(ca) * Math.pow(Math.abs(ca), ex) * k];
 }
@@ -867,7 +867,7 @@ function placeTea(ctx, st, rng, hasTerraces) {
               st.nearest(mx, mz, q);
               const edge = q.halfWidth + 0.5, ad = Math.abs(q.d);
               if (q.dist < q.halfWidth + 2.4 || q.dist > q.halfWidth + 47) continue;
-              if (tw(q.s) * smoothstep(edge + 2, edge + 11, ad) < 0.7) continue; // only on real benches
+              if (tw(q.s) * smoothstep(edge + 2, edge + 11, ad) < 0.55) continue; // only on real benches
               // row direction = the contour of the field here
               const gx = st.baseHeight(mx + 0.7, mz, null) - st.baseHeight(mx - 0.7, mz, null);
               const gz = st.baseHeight(mx, mz + 0.7, null) - st.baseHeight(mx, mz - 0.7, null);
@@ -965,7 +965,7 @@ function placeTrees(ctx, st, rng, isMini) {
   return { list, add, ok };
 }
 
-function scatterVerge(ctx, st, rng) {
+function scatterVerge(ctx, st, rng, hasTerraces) {
   const F = st.features;
   const grass = [], ferns = [], moss = [];
   const p = {}, q = {};
@@ -1031,6 +1031,35 @@ function scatterVerge(ctx, st, rng) {
       }
     }
   }
+  // terrace risers: the steep banks between the tea benches get ferns, moss and
+  // long grass, so no bank in the terrace zone is bare
+  if (hasTerraces) {
+    const T = F.terraces;
+    const p2 = {};
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let s = T.s0 - 20; s < T.s1 + 20; s += 4) {
+      st.sample(s, p2);
+      x0 = Math.min(x0, p2.x); x1 = Math.max(x1, p2.x);
+      z0 = Math.min(z0, p2.z); z1 = Math.max(z1, p2.z);
+    }
+    for (let x = x0 - 50; x <= x1 + 50; x += 2.6) {
+      for (let z = z0 - 50; z <= z1 + 50; z += 2.6) {
+        const jx = x + rng.range(-1.1, 1.1), jz = z + rng.range(-1.1, 1.1);
+        st.nearest(jx, jz, q);
+        if (q.dist < q.halfWidth + 1.4 || q.dist > q.halfWidth + 47) continue;
+        const y = ctx.heightAt(jx, jz);
+        const e = 0.6;
+        const gx = (ctx.heightAt(jx + e, jz) - ctx.heightAt(jx - e, jz)) / (2 * e);
+        const gz = (ctx.heightAt(jx, jz + e) - ctx.heightAt(jx, jz - e)) / (2 * e);
+        if (Math.hypot(gx, gz) < 0.34) continue;
+        const b = { x: jx, y, z: jz, s: q.s, nx: -gx, ny: 1, nz: -gz };
+        const pick = rng.next();
+        if (pick < 0.4) addFern(b, 1.15);
+        else if (pick < 0.75) addMoss(b, 1.3);
+        else addGrass(b, 1.4);
+      }
+    }
+  }
   return { grass, ferns, moss, addMoss };
 }
 
@@ -1056,9 +1085,9 @@ export function build(ctx) {
   const mossTex = mossTexture();
 
   const teaMat = new THREE.MeshStandardMaterial({
-    map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.6, metalness: 0,
+    map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.74, metalness: 0,
   });
-  applyWet(teaMat, { amount: 0.75, darken: 0.62, gloss: 0.22, up: 0.6 });
+  applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.42, up: 0.6 });
   leafPatch(teaMat, { transl: 0.6, sway: 0.012, key: 'tea' });
 
   const heroMat = new THREE.MeshStandardMaterial({
@@ -1147,7 +1176,6 @@ export function build(ctx) {
   let anchor = null;
   if (anchorBush) {
     const b = anchorBush;
-    st.nearest(b.x, b.z, {});
     const p = {};
     st.sample(b.s, p);
     // outward = away from the road
@@ -1155,12 +1183,26 @@ export function build(ctx) {
     const ol = Math.hypot(ox, oz) || 1;
     ox /= ol;
     oz /= ol;
-    const sx = -oz, sz = ox; // along the row
-    const cam = new THREE.Vector3(b.x - ox * 1.5, ctx.heightAt(b.x - ox * 1.5, b.z - oz * 1.5) + 1.05, b.z - oz * 1.5);
+    // camera: 1.5 m from the bush on the same level, preferring the road side so
+    // the frame looks out across the rows rather than back at the road
+    let spot = null, bestScore = 1e9;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const cx = b.x + Math.cos(a) * 1.5, cz = b.z + Math.sin(a) * 1.5;
+      const gy = ctx.heightAt(cx, cz);
+      const score = Math.abs(gy - b.y) * 3 - (Math.cos(a) * -ox + Math.sin(a) * -oz) * 0.6;
+      if (score < bestScore) {
+        bestScore = score;
+        spot = { cx, cz, gy };
+      }
+    }
+    const dx = (b.x - spot.cx) / 1.5, dz = (b.z - spot.cz) / 1.5; // camera -> bush
+    const sx = -dz, sz = dx;
+    const cam = new THREE.Vector3(spot.cx, spot.gy + 1.05, spot.cz);
     const look = new THREE.Vector3(b.x + sx * 0.2, b.y + 0.62, b.z + sz * 0.2);
     anchor = { cam, look, bush: b };
     // a silver oak right beside that bush, on the far side from the camera
-    const tx = b.x + ox * 1.45 + sx * 1.05, tz = b.z + oz * 1.45 + sz * 1.05;
+    const tx = b.x + dx * 1.45 + sx * 1.05, tz = b.z + dz * 1.45 + sz * 1.05;
     if (trees.ok(tx, tz) || isMini) {
       const t = trees.add(tx, tz, { sy: 0.95, sx: 1, sz: 1, variant: 1, r: 0.33 });
       anchor.tree = t;
@@ -1224,7 +1266,7 @@ export function build(ctx) {
   }
 
   // ---- verges and banks --------------------------------------------------
-  const verge = scatterVerge(ctx, st, rVerge);
+  const verge = scatterVerge(ctx, st, rVerge, hasTerraces);
   // weeds, ferns and moss in the gaps between the tea rows
   for (const b of tea) {
     if (!rVerge.chance(0.34)) continue;
@@ -1310,7 +1352,7 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
   const half = Math.min((b.maxX - b.minX) / 2, (b.maxZ - b.minZ) / 2);
   const Rin = Math.max(half + 180, 620); // first ridge, inside or just beyond the far terrain grid
-  const apronR0 = half + 200; // apron starts under the terrain grid, so there is never a hole
+  const apronR0 = half + 120; // apron starts well inside the terrain grid, so there is never a hole
   const gb = new GeoBuilder(true);
   // tallest to the west (-X) and north (-Z)
   const boost = (dx, dz) => 1 + 0.75 * Math.max(0, -dx) + 0.6 * Math.max(0, -dz);
@@ -1337,8 +1379,10 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
       }
     }
   };
-  // apron: a misty valley floor under everything beyond the terrain grid
-  strip(96, 8, apronR0, Rin + 2100, (x, z, t) => st.fieldY(x, z) - 2 - 28 * smoothstep(0, 0.2, t), () => 1, () => [0.05, 0.075, 0.05]);
+  // apron: a misty valley floor under everything beyond the terrain grid. It
+  // starts just above the grid's own height so the grid edge never shows as a
+  // cliff, then sinks away behind the first ridge.
+  strip(96, 8, apronR0, Rin + 2100, (x, z, t) => st.fieldY(x, z) + 1.5 - 34 * smoothstep(0.1, 0.32, t), () => 1, () => [0.05, 0.075, 0.05]);
   const rings = [
     { r0: Rin, r1: Rin + 240, ang: 4.0, na: 200 },
     { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 200 },
@@ -1359,7 +1403,7 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
       (x, z, t) => {
         const n = fbm2(x / 120, z / 120, 3) * 0.5 + 0.5;
         const k = 0.75 + 0.5 * n + 0.25 * t;
-        return [0.05 * k, 0.085 * k, 0.055 * k];
+        return [0.03 * k, 0.055 * k, 0.06 * k]; // cool forest green: rain haze eats the warm light
       }
     );
   }

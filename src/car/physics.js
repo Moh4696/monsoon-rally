@@ -46,6 +46,10 @@ const MU = { road: 0.92, puddle: 0.72, shoulder: 0.8, verge: 0.68, tea: 0.5, wat
 // never stops the car faster than the tyres can on the road.
 const DRAGK = { road: 0, puddle: 14, shoulder: 18, verge: 85, tea: 210, water: 60 };
 const DRAG_CAP = { water: 0.42 };
+// suspension bump stop (per wheel)
+const BUMP_ZONE = 0.045; // m of travel before the stop takes over
+const BUMP_K = 1.1e7; // N/m^2, progressive
+const BUMP_C = 5200; // extra damping inside the stop, N s/m
 
 // collision sample spheres around the body, car space (x, z)
 const HULL = [
@@ -185,7 +189,7 @@ export function build(ctx) {
     const info = ctx.stage.nearest(state.pos.x, state.pos.z, S2);
     placeCar(ctx, info.s, 0, 0);
   };
-  stats = { steps: 0, maxPen: 0, contacts: 0, tunnels: 0 };
+  stats = { steps: 0, maxPen: 0, maxSusp: 0, maxBody: 0, maxSuspAt: null, maxBodyAt: null, contacts: 0, tunnels: 0 };
   ctx.car.resetMetrics = () => resetMetrics(ctx);
   placeCar(ctx, ctx.stage.features.startLine - 2.3, 0, 0);
 }
@@ -312,7 +316,14 @@ function step(ctx, h) {
     w.suspLen = L;
     w.onGround = true;
     grounded++;
-    if (want < CAR.suspMin) stats.maxPen = Math.max(stats.maxPen, CAR.suspMin - want);
+    if (want < CAR.suspMin) {
+      const over = CAR.suspMin - want;
+      if (over > stats.maxPen) stats.maxPen = over;
+      if (over > stats.maxSusp) {
+        stats.maxSusp = over;
+        stats.maxSuspAt = { s: S.s, d: S.d, kmh: speed * 3.6, type: S.type, wheel: i };
+      }
+    }
     w.surface = S.type;
     w.inWater = S.type === 'water';
 
@@ -320,8 +331,14 @@ function step(ctx, h) {
     tmp.copy(state.vel).add(tmp2.crossVectors(state.angVel, rel));
     const compRate = -tmp.dot(up);
     const comp = CAR.suspRest - L;
-    const fs = CAR.springRate * (comp + 0.085);
-    const fd = (compRate > 0 ? CAR.damperBump : CAR.damperRebound) * compRate;
+    let fs = CAR.springRate * (comp + 0.085);
+    // bump stop: a stiff rubber buffer over the last few centimetres of travel,
+    // so the body is held up on landings instead of the tyre sinking into the
+    // ground on its bump travel
+    const over = comp - (CAR.suspRest - CAR.suspMin - BUMP_ZONE);
+    if (over > 0) fs += BUMP_K * over * over;
+    let fd = (compRate > 0 ? CAR.damperBump : CAR.damperRebound) * compRate;
+    if (over > 0 && compRate > 0) fd += BUMP_C * compRate * Math.min(1, over / BUMP_ZONE);
     const N = Math.max(0, fs + fd);
     w.load = N;
     w.contact.copy(wc).addScaledVector(up, -R);
@@ -417,7 +434,14 @@ function step(ctx, h) {
       v1.set(0, f, 0);
       F.add(v1);
       T.add(v3.crossVectors(rel, v1));
-      if (pen > 0.02) stats.maxPen = Math.max(stats.maxPen, pen);
+      if (pen > 0.02) {
+        if (pen > stats.maxPen) stats.maxPen = pen;
+        if (pen > stats.maxBody) {
+          stats.maxBody = pen;
+          ctx.stage.nearest(tmp.x, tmp.z, S2);
+          stats.maxBodyAt = { s: S2.s, d: S2.d, kmh: speed * 3.6, point: bp };
+        }
+      }
     }
   }
 
@@ -558,6 +582,10 @@ export function getStats() {
 /** Zero the penetration / impact counters (drive.mjs calls this between tests). */
 export function resetMetrics(ctx) {
   stats.maxPen = 0;
+  stats.maxSusp = 0;
+  stats.maxBody = 0;
+  stats.maxSuspAt = null;
+  stats.maxBodyAt = null;
   ctx.car.maxPenetration = 0;
   ctx.car.lastImpact = { speed: 0, time: -1, name: null };
 }

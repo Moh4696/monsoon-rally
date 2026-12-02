@@ -77,11 +77,11 @@ function makeMaterial(ctx) {
       const f = tileFbm2(u * 37, v * 37, 37, 3) * 0.5 + 0.5;
       const g = tileFbm2(u * 9 + 4.2, v * 9 - 1.7, 9, 4) * 0.5 + 0.5;
       // soil
-      let r = 0.27 + n * 0.13 + f * 0.06;
-      let gr = 0.15 + n * 0.08 + f * 0.04;
-      let b = 0.095 + n * 0.045 + f * 0.03;
+      let r = 0.215 + n * 0.1 + f * 0.05;
+      let gr = 0.135 + n * 0.07 + f * 0.035;
+      let b = 0.09 + n * 0.04 + f * 0.028;
       // grass and moss patches
-      const k = smoothstep(0.34, 0.56, g) * 0.92;
+      const k = smoothstep(0.34, 0.56, g) * 0.62;
       r = r * (1 - k) + (0.12 + f * 0.07) * k;
       gr = gr * (1 - k) + (0.24 + f * 0.12) * k;
       b = b * (1 - k) + (0.09 + f * 0.04) * k;
@@ -125,8 +125,13 @@ uniform sampler2D uSlopeNoise;`
   float tSlope = 1.0 - normalize(vWetWorldNormal).y;
   float tN = texture2D(uSlopeNoise, vWetWorldPos.xz * 0.045).r;
   float tBare = smoothstep(0.12, 0.34, tSlope + (tN - 0.5) * 0.14);
-  vec3 tSoil = vec3(0.30, 0.145, 0.085) * (0.75 + 0.5 * texture2D(uSlopeNoise, vWetWorldPos.xz * 0.9).r);
+  vec3 tSoil = vec3(0.225, 0.125, 0.082) * (0.75 + 0.5 * texture2D(uSlopeNoise, vWetWorldPos.xz * 0.9).r);
   diffuseColor.rgb = mix(diffuseColor.rgb, tSoil, tBare * 0.85);
+  // aerial perspective: the tiling speckle has to dissolve with distance
+  float tDist = length(vViewPosition);
+  float tMacro = texture2D(uSlopeNoise, vWetWorldPos.xz * 0.012).r;
+  vec3 tAvg = mix(vec3(0.105, 0.125, 0.07), vec3(0.14, 0.13, 0.075), tMacro);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(16.0, 105.0, tDist) * 0.74);
 }`
       );
   });

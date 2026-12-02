@@ -1030,9 +1030,10 @@ export function update(dt, ctx) {
 
   // --- lamp glow: the reflector and the bulb carry it, the lens only hazes ---
   const glow = (mats, k) => {
-    mats.reflector.emissiveIntensity = k * (night ? 1.55 : 1.05);
-    mats.bulb.emissiveIntensity = k * (night ? 9 : 4);
-    mats.lens.emissiveIntensity = k * (night ? 0.3 : 0.22);
+    // dusk: the lamps read as lit without blooming; night: they are the key light
+    mats.reflector.emissiveIntensity = k * (night ? 1.25 : 0.5);
+    mats.bulb.emissiveIntensity = k * (night ? 6.5 : 1.3);
+    mats.lens.emissiveIntensity = k * (night ? 0.28 : 0.16);
   };
   glow(S.lamps.headMats, on);
   glow(S.lamps.podMats, pod);
