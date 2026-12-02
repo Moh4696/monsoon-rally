@@ -534,7 +534,8 @@ let S = null;
 
 function buildLamps(ctx, tex, group) {
   const lampMats = (shared) => {
-    const housing = new THREE.MeshStandardMaterial({ color: 0x121416, roughness: 0.42, metalness: 0.3, side: THREE.DoubleSide });
+    const housing = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.4, metalness: 0.25, side: THREE.DoubleSide });
+    ctx.mats.applyWetness(housing, { amount: 0.55, darken: 0.85, gloss: 0.16, up: 0.3 });
     const reflector = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.14,
@@ -716,7 +717,7 @@ function podShellGeometry() {
   for (let i = 0; i <= stations; i++) {
     const t = i / stations;
     const z = zf + (zb - zf) * t;
-    const k = 1 - 0.4 * t * t;
+    const k = 1 - 0.35 * Math.pow(t, 1.7);
     const cy = lp.y - 0.02 * t;
     for (let j = 0; j < ring; j++) {
       const a = (j / ring) * Math.PI * 2;
@@ -736,12 +737,29 @@ function podShellGeometry() {
   // back cap
   const backStart = stations * ring;
   const centre = pos.length / 3;
-  pos.push(0, lp.y - 0.02, zb + 0.01);
+  pos.push(0, lp.y - 0.02, zb + 0.004);
   for (let j = 0; j < ring; j++) idx.push(backStart + j, centre, backStart + ((j + 1) % ring));
+  // rear detail: a bulb access cap behind each lamp and the loom leaving the pod
+  const extras = [];
+  for (const cx of [-0.175, -0.062, 0.062, 0.175]) {
+    extras.push(new THREE.CylinderGeometry(0.04, 0.044, 0.022, 20).rotateX(Math.PI / 2).translate(cx, lp.y - 0.02, zb + 0.008));
+  }
+  const loom = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.2, lp.y - 0.02, zb),
+      new THREE.Vector3(0.215, lp.y - 0.05, zb + 0.04),
+      new THREE.Vector3(0.215, lp.y - 0.16, zb + 0.05),
+    ]),
+    12,
+    0.008,
+    8
+  );
+  extras.push(loom);
   const body = new THREE.BufferGeometry();
   body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   body.setIndex(idx);
   body.computeVertexNormals();
+  body.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
 
   // recessed front panel the lamps sit in (behind the lamp buckets)
   const pz = lp.z - 0.048;
@@ -756,7 +774,7 @@ function podShellGeometry() {
   panel.setAttribute('position', new THREE.Float32BufferAttribute(ppos, 3));
   panel.setIndex(pidx);
   panel.computeVertexNormals();
-  return { body, panel };
+  return { body: mergeGeometries([body, ...extras]), panel };
 }
 
 // ---------------------------------------------------------------------------
