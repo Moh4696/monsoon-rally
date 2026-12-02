@@ -205,6 +205,7 @@ async function boot() {
   ctx.mats = initMaterials(createMaterials(ctx));
   ctx.environment = createEnvironment(ctx);
   ctx.reflection = createReflection(ctx);
+  ctx.reflection.interval = 2; // every other frame: halves the cost of the mirror pass
   window.__ctx = ctx;
 
   // ---- loading screen ----

@@ -43,14 +43,21 @@ export function createReflection(ctx, opts = {}) {
     planeY: 0,
     enabled: true,
     valid: false,
+    // render every Nth frame: the mirror image keeps the matrix it was rendered
+    // with, so a one-frame-old reflection stays geometrically consistent
+    interval: 1,
+    frame: 0,
     strength: { value: 1 },
     texture: rt.texture,
     matrix: textureMatrix,
   };
 
-  function render() {
-    state.valid = false;
-    if (!state.enabled) return;
+  function render(force = false) {
+    if (!state.enabled) {
+      state.valid = false;
+      return;
+    }
+    if (!force && state.interval > 1 && state.frame++ % state.interval !== 0 && state.valid) return;
     const camera = ctx.camera;
     camera.getWorldPosition(camPos);
     if (camPos.y < state.planeY + 0.02) return;
