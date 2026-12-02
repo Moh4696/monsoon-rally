@@ -98,17 +98,17 @@ function makeMaterial(ctx) {
   const normal = normalFromHeight(
     512,
     (u, v) => tileFbm2(u * 20, v * 20, 20, 4) * 0.5 + 0.5 + tileFbm2(u * 60, v * 60, 60, 2) * 0.18,
-    3.2,
+    1.5,
     { aniso: 16 }
   );
   material = new THREE.MeshStandardMaterial({
     map: albedo,
     normalMap: normal,
-    normalScale: new THREE.Vector2(1.3, 1.3),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 0.94,
     metalness: 0,
   });
-  applyWetness(material, { amount: 0.42, darken: 0.6, gloss: 0.24 });
+  applyWetness(material, { amount: 0.32, darken: 0.68, gloss: 0.24 });
   // steep risers and cuttings show bare red soil; flats keep their cover
   patchMaterial(material, 'terrain-slope', (shader) => {
     shader.uniforms.uSlopeNoise = { value: ctx.mats.tex.noise };
