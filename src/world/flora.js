@@ -24,7 +24,7 @@ const TIER_NEAR = 12; // m from the road edge: dense leaf clusters
 const TIER_MID = 40; // m from the road edge: sparse leaf clusters, hedge mesh beyond
 const TIER_IMPOSTOR = 150; // m from the road: impostors only beyond this
 const CELL = 80; // tea chunk size in metres
-const TEA_LEN = 1.34, TEA_WID = 1.1, TEA_HGT = 0.9; // one bush of a pruned row
+const TEA_LEN = 1.46, TEA_WID = 1.1, TEA_HGT = 0.9; // one bush of a pruned row (overlaps its neighbours)
 
 const uTime = { value: 0 };
 const uHaze = { value: new THREE.Color(0x8a9399) };
@@ -445,7 +445,7 @@ function teaPoint(a, x, shrink = 1) {
   const ca = Math.cos(a), sa = Math.max(Math.sin(a), 0);
   const ex = 0.72;
   const ax = Math.abs(x) / (TEA_LEN / 2);
-  const endK = ax > 0.7 ? 0.42 + 0.58 * Math.sqrt(Math.max(0, 1 - Math.pow((ax - 0.7) / 0.3, 2))) : 1;
+  const endK = ax > 0.72 ? 0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - Math.pow((ax - 0.72) / 0.28, 2))) : 1;
   const k = shrink * endK;
   return [x, TEA_HGT * Math.pow(sa, ex) * k, (TEA_WID / 2) * Math.sign(ca) * Math.pow(Math.abs(ca), ex) * k];
 }
@@ -1099,9 +1099,9 @@ export function build(ctx) {
   applyWet(mossMat, { amount: 0.6, darken: 0.62, gloss: 0.3, up: 0.8 });
 
   const impostorMat = new THREE.MeshStandardMaterial({
-    map: impostorTreeTexture(rGeo.fork(5)), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, metalness: 0,
+    map: impostorTreeTexture(rGeo.fork(5)), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, fog: false,
   });
-  applyWet(impostorMat, { amount: 0.4, darken: 0.82, gloss: 0.5, up: 0.3 });
+  hillPatch(impostorMat); // far trees sink into the same haze as the ridges
 
   const hillMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, fog: false });
   hillPatch(hillMat);
@@ -1156,8 +1156,8 @@ export function build(ctx) {
     ox /= ol;
     oz /= ol;
     const sx = -oz, sz = ox; // along the row
-    const cam = new THREE.Vector3(b.x - ox * 1.5, ctx.heightAt(b.x - ox * 1.5, b.z - oz * 1.5) + 1.25, b.z - oz * 1.5);
-    const look = new THREE.Vector3(b.x + sx * 0.15, b.y + 0.55, b.z + sz * 0.15);
+    const cam = new THREE.Vector3(b.x - ox * 1.5, ctx.heightAt(b.x - ox * 1.5, b.z - oz * 1.5) + 1.05, b.z - oz * 1.5);
+    const look = new THREE.Vector3(b.x + sx * 0.2, b.y + 0.62, b.z + sz * 0.2);
     anchor = { cam, look, bush: b };
     // a silver oak right beside that bush, on the far side from the camera
     const tx = b.x + ox * 1.45 + sx * 1.05, tz = b.z + oz * 1.45 + sz * 1.05;
@@ -1225,6 +1225,26 @@ export function build(ctx) {
 
   // ---- verges and banks --------------------------------------------------
   const verge = scatterVerge(ctx, st, rVerge);
+  // weeds, ferns and moss in the gaps between the tea rows
+  for (const b of tea) {
+    if (!rVerge.chance(0.34)) continue;
+    const off = (rVerge.chance(0.5) ? 1 : -1) * rVerge.range(0.85, 1.05);
+    const x = b.x + Math.sin(b.rot) * off, z = b.z + Math.cos(b.rot) * off;
+    const y = ctx.heightAt(x, z);
+    const k = rVerge.range(0.8, 1.2);
+    const it = { x, y, z, s: b.s, nx: 0, ny: 1, nz: 0, rot: rVerge.range(0, 6.283), r: k * rVerge.range(0.85, 1.15), g: k, b: k * rVerge.range(0.82, 1.05) };
+    const pick = rVerge.next();
+    if (pick < 0.55) {
+      const sc = rVerge.range(1.0, 1.6);
+      verge.grass.push({ ...it, sx: sc, sy: sc * rVerge.range(0.8, 1.2), sz: sc });
+    } else if (pick < 0.8) {
+      const sc = rVerge.range(0.8, 1.2);
+      verge.ferns.push({ ...it, sx: sc, sy: sc, sz: sc });
+    } else {
+      const w = rVerge.range(0.3, 0.75);
+      verge.moss.push({ ...it, y: y - 0.02, sx: w, sy: w * rVerge.range(0.14, 0.3), sz: w * rVerge.range(0.7, 1.3) });
+    }
+  }
   // moss creeping up the foot of every trunk
   for (const t of trees.list) {
     for (let k = 0; k < 3; k++) {
@@ -1378,12 +1398,13 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
 
 export function update(dt, ctx) {
   uTime.value = ctx.clock.t;
-  // The ridges fade toward the brightness of the sky at the horizon, not toward
-  // the (much darker) scene fog; the fog's luminance still drives day and night.
+  // Ridges fade toward the colour of the haze at the horizon. In the game that
+  // is exactly the fog colour (weather.js feeds it to the sky); the lookdev rig
+  // uses a much darker fog under a brighter sky, so lift it there, never at night.
   const fog = ctx.scene.fog;
   if (fog && fog.color) {
     const luma = 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b;
-    const k = clamp(luma / 0.032, 0, 4);
-    uHaze.value.setRGB(0.21 * k, 0.235 * k, 0.26 * k);
+    const k = ctx.settings.time === 'night' ? 1 : clamp(0.21 / Math.max(luma, 1e-4), 1, 4);
+    uHaze.value.copy(fog.color).multiplyScalar(k);
   }
 }
