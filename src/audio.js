@@ -59,12 +59,14 @@ function start(ctx) {
     return;
   }
   ctx.audioState.started = true;
+  ctx.audioState.nodes = 10; // continuous nodes in the graph
   if (actx.state === 'suspended') actx.resume().catch(() => {});
   const rng = makeRng(1993);
 
   master = actx.createGain();
   master.gain.value = ctx.settings.muted ? 0 : 0.5;
   master.connect(actx.destination);
+  ctx.audioState.out = master; // master gain, for measurements
 
   // --- engine ---
   engFilter = actx.createBiquadFilter();

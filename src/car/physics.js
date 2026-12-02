@@ -45,7 +45,7 @@ const MU = { road: 0.92, puddle: 0.72, shoulder: 0.8, verge: 0.68, tea: 0.5, wat
 // capped as a fraction of the wheel load (DRAG_CAP) so that leaving the road
 // never stops the car faster than the tyres can on the road.
 const DRAGK = { road: 0, puddle: 14, shoulder: 18, verge: 85, tea: 210, water: 60 };
-const DRAG_CAP = { water: 0.42 };
+const DRAG_CAP = { puddle: 0.08, shoulder: 0.08, verge: 0.15, tea: 0.15, water: 0.25 };
 // suspension bump stop (per wheel)
 const BUMP_ZONE = 0.045; // m of travel before the stop takes over
 const BUMP_K = 1.1e7; // N/m^2, progressive
@@ -83,6 +83,7 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const S = {}, S2 = {};
 const hit = {};
 const prevCg = new THREE.Vector3();
+const nearBuf = [];
 const lastN = new THREE.Vector3(1, 0, 0);
 let gear = 1;
 let shiftTimer = 0;
@@ -467,73 +468,77 @@ function step(ctx, h) {
   // --- colliders ---
   // A hull point within SKIN of a collider counts as touching, so a car pressed
   // against a wall stays in contact instead of chattering in and out of it.
+  // One grid query per substep decides whether any of this is needed at all;
+  // on the open road the whole block is skipped.
   let touching = false;
-  if (speed * h > 0.2) {
-    // Anti-tunnelling: at speed a hull point can move further than a wall is
-    // thick in one substep. If a point has jumped across a face, undo the move
-    // and resolve from where the substep started.
-    for (const p of HULL) {
-      rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
-      tmp.copy(cg).add(rel);
-      tmp2.copy(prevCg).add(rel);
-      if (tmp.distanceToSquared(tmp2) < 0.04) continue;
-      if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit)) break;
-      const mx = (tmp.x + tmp2.x) * 0.5, my = (tmp.y + tmp2.y) * 0.5, mz = (tmp.z + tmp2.z) * 0.5;
-      if (ctx.colliders.sphereHit(mx, my, mz, HULL_R + SKIN, hit)) {
-        cg.copy(prevCg);
-        touching = true;
-        lastN.set(hit.nx, 0, hit.nz);
-        stats.tunnels++;
-        break;
+  if (ctx.colliders.query(cg.x, cg.z, 3.0, nearBuf).length > 0) {
+    if (speed * h > 0.2) {
+      // Anti-tunnelling: at speed a hull point can move further than a wall is
+      // thick in one substep. If a point has jumped across a face, undo the move
+      // and resolve from where the substep started.
+      for (const p of HULL) {
+        rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
+        tmp.copy(cg).add(rel);
+        tmp2.copy(prevCg).add(rel);
+        if (tmp.distanceToSquared(tmp2) < 0.04) continue;
+        if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit)) break;
+        const mx = (tmp.x + tmp2.x) * 0.5, my = (tmp.y + tmp2.y) * 0.5, mz = (tmp.z + tmp2.z) * 0.5;
+        if (ctx.colliders.sphereHit(mx, my, mz, HULL_R + SKIN, hit)) {
+          cg.copy(prevCg);
+          touching = true;
+          lastN.set(hit.nx, 0, hit.nz);
+          stats.tunnels++;
+          break;
+        }
       }
     }
-  }
-  for (let it = 0; it < 4; it++) {
-    let worst = 0, wx = 0, wy = 0, wz = 0, nx = 0, nz = 0, wname = null;
-    for (const p of HULL) {
-      rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
-      tmp.copy(cg).add(rel);
-      if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit) && hit.depth > worst) {
-        worst = hit.depth;
-        wx = tmp.x;
-        wy = tmp.y;
-        wz = tmp.z;
-        nx = hit.nx;
-        nz = hit.nz;
-        wname = hit.collider.name || null;
+    for (let it = 0; it < 4; it++) {
+      let worst = 0, wx = 0, wy = 0, wz = 0, nx = 0, nz = 0, wname = null;
+      for (const p of HULL) {
+        rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
+        tmp.copy(cg).add(rel);
+        if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit) && hit.depth > worst) {
+          worst = hit.depth;
+          wx = tmp.x;
+          wy = tmp.y;
+          wz = tmp.z;
+          nx = hit.nx;
+          nz = hit.nz;
+          wname = hit.collider.name || null;
+        }
       }
-    }
-    if (worst <= 0) break;
-    touching = true;
-    lastN.set(nx, 0, nz);
-    // only the real overlap is pushed out; the skin is a contact margin
-    const push = Math.max(0, worst - SKIN);
-    cg.x += nx * push;
-    cg.z += nz * push;
-    rc.set(wx - cg.x, wy - cg.y, wz - cg.z);
-    v1.set(nx, 0, nz);
-    vc.copy(state.vel).add(tmp2.crossVectors(state.angVel, rc));
-    const vn = vc.dot(v1);
-    if (vn < 0) {
-      tmp.crossVectors(rc, v1);
-      applyIinv(tmp, v2);
-      const denom = 1 / MASS + tmp2.crossVectors(v2, rc).dot(v1);
-      const e = vn < -1.5 ? RESTITUTION : 0;
-      const j = (-(1 + e) * vn) / denom;
-      state.vel.addScaledVector(v1, j / MASS);
-      state.angVel.addScaledVector(v2, j);
-      // Coulomb friction along the wall
-      v3.copy(vc).addScaledVector(v1, -vn);
-      const vt = v3.length();
-      if (vt > 0.05) {
-        v3.multiplyScalar(1 / vt);
-        const jt = Math.min(MU_WALL * j, vt * MASS * 0.5);
-        state.vel.addScaledVector(v3, -jt / MASS);
-        tmp.crossVectors(rc, v3);
+      if (worst <= 0) break;
+      touching = true;
+      lastN.set(nx, 0, nz);
+      // only the real overlap is pushed out; the skin is a contact margin
+      const push = Math.max(0, worst - SKIN);
+      cg.x += nx * push;
+      cg.z += nz * push;
+      rc.set(wx - cg.x, wy - cg.y, wz - cg.z);
+      v1.set(nx, 0, nz);
+      vc.copy(state.vel).add(tmp2.crossVectors(state.angVel, rc));
+      const vn = vc.dot(v1);
+      if (vn < 0) {
+        tmp.crossVectors(rc, v1);
         applyIinv(tmp, v2);
-        state.angVel.addScaledVector(v2, -jt);
+        const denom = 1 / MASS + tmp2.crossVectors(v2, rc).dot(v1);
+        const e = vn < -1.5 ? RESTITUTION : 0;
+        const j = (-(1 + e) * vn) / denom;
+        state.vel.addScaledVector(v1, j / MASS);
+        state.angVel.addScaledVector(v2, j);
+        // Coulomb friction along the wall
+        v3.copy(vc).addScaledVector(v1, -vn);
+        const vt = v3.length();
+        if (vt > 0.05) {
+          v3.multiplyScalar(1 / vt);
+          const jt = Math.min(MU_WALL * j, vt * MASS * 0.5);
+          state.vel.addScaledVector(v3, -jt / MASS);
+          tmp.crossVectors(rc, v3);
+          applyIinv(tmp, v2);
+          state.angVel.addScaledVector(v2, -jt);
+        }
+        car.lastImpact = { speed: -vn, time: ctx.clock.t, name: wname };
       }
-      car.lastImpact = { speed: -vn, time: ctx.clock.t, name: wname };
     }
   }
   if (touching) {
