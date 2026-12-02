@@ -209,6 +209,26 @@ The car state is faked in lookdev (a little suspension compression, front
 wheels steered, some mud, brake heat on the front discs, the light pod on), so
 your parts must read their transform from `ctx.car` rather than assuming rest.
 
+## Where the named views look
+
+The eight screenshots the main rubric is judged on are framed by `src/debug.js`.
+Put your detail where these cameras point.
+
+| view | car | camera |
+|---|---|---|
+| `chase` | s = 577, centre of the road, 70 km/h | chase cam, dusk |
+| `cockpit` | s = 1405 (150 m before the crest), 96 km/h | driver's eye, wipers mid-sweep, clock frozen at t = 1.885 |
+| `hero_front` | s = 557, 1.3 m left of centre, stopped | low front three-quarter from the car's front-left, light pod on |
+| `wheel_macro` | same as `hero_front` | 1.2 m from the front-left wheel |
+| `splash` | starts at splash.s - 22, 78 km/h, ends in the ford | roadside at splash.s + 2, `ctx.road.splashCamSide ?? 5.5` m right, 1.1 m up |
+| `hairpin_wide` | parked before the first hairpin | 46 m uphill of hairpin 1, 17 m up, looking down the fall line past hairpin 3 |
+| `foliage_close` | s = 900 (terraces) | from `ctx.flora.anchor` ({cam, look} Vectors): 1.5 m from a tea bush beside a silver oak trunk |
+| `night_pod` | s = 1959 (oaks), 62 km/h | front three-quarter, night, light pod on |
+
+`hero_front` and `wheel_macro` need standing water within about 2 m of the
+car's front-left corner (s around 557, lateral -1.3 to -3.5): the road agent
+should put a good puddle there.
+
 ## Asset rubrics
 
 Judge your own shots harshly. A maybe is a fail. Stop when every item passes on
