@@ -39,19 +39,35 @@ node tools/drive.mjs --iter N        # autopilot run + measurements
 Baseline (iteration 0, placeholders only): every main rubric item fails except
 11 (drives right) and 12 (game works), which pass on the placeholder physics.
 
-## Phase 1: asset agents
+## Phase 1: assets
 
-| asset | files | status | final iteration | rubric |
+| asset | files | who | status | rubric |
 |---|---|---|---|---|
-| body | `src/car/body.js` | not started | | |
-| wheels | `src/car/wheels.js` | not started | | |
-| cockpit | `src/car/cockpit.js` | not started | | |
-| lights | `src/car/lights.js` | not started | | |
-| road | `src/world/road.js`, `terrain.js` | not started | | |
-| flora | `src/world/flora.js` | not started | | |
-| weather | `src/world/weather.js`, `sky.js` | not started | | |
-| props | `src/world/props.js` | not started | | |
-| handling | `src/car/physics.js`, `src/audio.js` | not started | | |
+| body | `src/car/body.js` | lead | done | written in one pass, not yet judged in the full game |
+| wheels | `src/car/wheels.js` | lead | done | as above |
+| cockpit | `src/car/cockpit.js` | lead | done | as above |
+| lights, glass, wipers | `src/car/lights.js` | agent | done, 5 iterations | 6/6 pass |
+| road, ruts, puddles, splash, terrain | `src/world/road.js`, `terrain.js` | lead | done | in-game check pending |
+| tea, trees, banks, hills | `src/world/flora.js` | agent | running | |
+| sky, rain, mist, dusk and night | `src/world/weather.js`, `sky.js` | agent | done, 7 iterations | 7/7 pass |
+| stage props | `src/world/props.js` | agent | running | |
+| handling and audio | `src/car/physics.js`, `src/audio.js` | agent | running | |
+
+Notes carried into Phase 2:
+
+- The wipers animate in every view, but the bumper camera looks forward from
+  in front of the bumper, so no part of the car (wipers included) is in its
+  frame. That is a property of a bumper camera, not a bug.
+- The light pod filled the bonnet camera at the spec position; the bonnet camera
+  was moved to (0, 1.2, -1.22) so it looks over the pod.
+- The weather agent reports the valley mist sits below the terrain in
+  `hairpin_wide`; it needs to be visible in the valley beyond the terraces.
+- The weather agent reports a white bloom over the car in `chase` at dusk from
+  the pod lamps; the bloom threshold was raised and the dusk strength lowered.
+- Vite HMR is off: a reload in the middle of a screenshot silently reset the
+  debug state and corrupted shots.
+- The full game cannot be shot while an agent is mid-edit (a syntax error in
+  any module stops the boot). Phase 2 starts when the last agent is done.
 
 ## Phase 2: main loop
 
