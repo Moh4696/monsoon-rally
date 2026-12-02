@@ -20,6 +20,7 @@ const worldUp = new THREE.Vector3(0, 1, 0);
 let chasePos = new THREE.Vector3();
 let chaseLook = new THREE.Vector3();
 let chaseInit = false;
+let chaseHeading = 0;
 let orbitAngle = 0.6;
 let photoActive = false;
 let shake = 0;
@@ -76,28 +77,38 @@ export function update(dt, ctx) {
   const speedK = Math.min(1, Math.abs(car.speed) / 45);
 
   if (mode === 'chase') {
-    // sit behind and above, looking a little ahead of the car
-    const dist = 5.4 + speedK * 1.4;
-    const height = 1.75 + speedK * 0.25;
-    pos.copy(car.pos).addScaledVector(b.fwd, -dist).addScaledVector(worldUp, height);
-    look.copy(car.pos).addScaledVector(b.fwd, 3.2).addScaledVector(worldUp, 0.75);
+    // Follow the car's heading with a little lag, so the car rotates in frame
+    // through corners instead of the camera being bolted to its tail.
+    V.set(b.fwd.x, 0, b.fwd.z);
+    if (V.lengthSq() < 1e-6) V.set(0, 0, -1);
+    V.normalize();
+    const wantH = Math.atan2(V.z, V.x);
+    if (!chaseInit) chaseHeading = wantH;
+    let dh = wantH - chaseHeading;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    chaseHeading += dh * (1 - Math.exp(-dt * 4.2));
+    V2.set(Math.cos(chaseHeading), 0, Math.sin(chaseHeading));
+    const dist = 5.3 + speedK * 1.5;
+    const height = 1.7 + speedK * 0.3;
+    pos.copy(car.pos).addScaledVector(V2, -dist).addScaledVector(worldUp, height);
+    look.copy(car.pos).addScaledVector(V2, 3.4).addScaledVector(worldUp, 0.8);
     if (!chaseInit) {
       chasePos.copy(pos);
       chaseLook.copy(look);
       chaseInit = true;
     }
-    // critically damped follow; the camera lags the car's rotation, not its position
-    const k = 1 - Math.exp(-dt * 7.5);
-    const kl = 1 - Math.exp(-dt * 10);
+    const k = 1 - Math.exp(-dt * 9);
+    const kl = 1 - Math.exp(-dt * 12);
     chasePos.lerp(pos, k);
     chaseLook.lerp(look, kl);
     // keep the follow camera out of the hillside
-    const g = ctx.heightAt(chasePos.x, chasePos.z) + 0.6;
+    const g = ctx.heightAt(chasePos.x, chasePos.z) + 0.7;
     if (chasePos.y < g) chasePos.y = g;
     c.position.copy(chasePos);
     c.up.set(0, 1, 0);
     c.lookAt(chaseLook);
-    c.fov = 52 + speedK * 10;
+    c.fov = 50 + speedK * 12;
   } else if (mode === 'photo') {
     orbitAngle += dt * 0.11;
     pos.copy(car.pos).addScaledVector(b.fwd, Math.cos(orbitAngle) * 5.6).addScaledVector(b.right, Math.sin(orbitAngle) * 5.6);
