@@ -93,6 +93,22 @@ export const PROFILE = [
   [1.955, 0.26], // rear bumper bottom
 ];
 
+/**
+ * Roll cage: built by body.js, visible through the glass. cockpit.js and
+ * lights.js must stay clear of these tubes. All values in car space.
+ */
+export const CAGE = {
+  tube: 0.022,
+  mainHoop: { z: 0.34, halfWidth: 0.63, topY: 1.33, footY: 0.3 },
+  frontHoop: { z: -0.62, halfWidth: 0.6, topY: 1.3, footY: 0.3 },
+  roofRailY: 1.3,
+  doorBar: { y: 0.72, z0: -0.62, z1: 0.34 },
+  harnessBarY: 0.95,
+};
+
+/** Driver's seat reference (right-hand drive). cockpit.js builds the seats. */
+export const SEAT = { x: 0.36, y: 0.42, z: 0.3, width: 0.46, backHeight: 0.62 };
+
 /** Arch cut-out: centre, radius and flare used by body, wheels and mud. */
 export const ARCH = { radius: 0.43, flare: 0.045, lipWidth: 0.03 };
 

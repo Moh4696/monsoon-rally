@@ -217,7 +217,9 @@ two consecutive iterations, or at iteration 8.
 ### 1. Body and livery (`car/body.js`)
 1. Reads as a boxy three-door hatchback of the 1990s, not a generic box and not
    a copy of any real car: box-flared arches, bonnet louvres, roof scoop, rear
-   wing, mud flaps all present and correctly placed.
+   wing, mud flaps and door mirrors all present and correctly placed.
+   The roll cage (`CAGE` in carSpec) is yours; the glass is not: leave the
+   window openings clear and build only the frames, seals and pillars.
 2. Paint is off-white with deep teal and marigold stripes, door number 7,
    "VARUNA" on the rear hatch, invented number plates; no real badges, sponsors
    or tyre brands.
@@ -247,14 +249,16 @@ two consecutive iterations, or at iteration 8.
    rim, and no z-fighting.
 
 ### 3. Cockpit and dash (`car/cockpit.js`)
-1. From the driver's eye the dash, binnacle, wheel, cage, A-pillars, door card
-   and gear lever read as a rally cockpit, not a grey box.
+1. From the driver's eye the dash, binnacle, wheel, seats, door card and gear
+   lever read as a rally cockpit, not a grey box. The roll cage and A-pillars
+   come from body.js and must be visible around you without being built twice.
 2. Tacho needle, speedo needle and trip meter move with `ctx.car.rpm`,
    `ctx.car.kmh` and `ctx.car.odo`; the shift light blinks above
    `GAUGES.rpmShift`.
 3. The steering wheel turns with `ctx.car.steerAngle`, in the right direction.
-4. No part of the dash, cage, wheel or seats passes through another, in any of
-   the five views; nothing clips the driver's eye position.
+4. No part of the dash, wheel or seats passes through another or through the
+   cage tubes and pillars from body.js, in any of the five views; nothing clips
+   the driver's eye position.
 5. Materials read as different: flocked dash, painted metal cage, rubber wheel
    rim, glass gauges, fabric seats.
 6. Gauges are readable at 1080p in the `cockpit` view and emissive at night.
@@ -262,8 +266,10 @@ two consecutive iterations, or at iteration 8.
 ### 4. Lights, glass, wipers, windscreen rain (`car/lights.js`)
 1. Headlamps, tail lamps, the four-lamp bonnet pod and the brake lights are
    real geometry with lenses and reflectors, not flat emissive quads.
-2. Glass (windscreen, side, rear) reads as glass: reflection, tint, rubber
-   seals, and the cage and cabin visible through it.
+2. Glass (windscreen, side windows, rear hatch glass) is yours: fit it into
+   the openings body.js leaves, using `CAR.screenBase`, `CAR.screenTop` and
+   `CAR.rearGlassBase/Top`. It must read as glass: reflection, tint, seals,
+   and the cage and cabin visible through it.
 3. Wipers sweep on `ctx.clock.t` with `WIPER.period`, park at the base of the
    screen, and are visible in every camera view.
 4. Raindrops gather and run on the windscreen and the wipers clear them; in
