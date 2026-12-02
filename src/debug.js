@@ -211,7 +211,9 @@ function api() {
       ctx.events.emit('viewChange', name);
       if (ctx.car.resetMetrics) ctx.car.resetMetrics();
       if (ctx.lookdev) {
-        const set = ctx.lookdev.car ? LOOKDEV_CAR_VIEWS : LOOKDEV_WORLD_VIEWS;
+        // the weather asset has the car present but is framed with the world views
+        const carViews = ctx.lookdev.car && ctx.lookdev.asset !== 'weather';
+        const set = carViews ? LOOKDEV_CAR_VIEWS : LOOKDEV_WORLD_VIEWS;
         const v = set[name];
         if (!v) return false;
         if (name === 'night' || name === 'night_pod') setTime('night');
@@ -236,7 +238,10 @@ function api() {
 
     /** Views available in the current mode. */
     views() {
-      if (ctx.lookdev) return Object.keys(ctx.lookdev.car ? LOOKDEV_CAR_VIEWS : LOOKDEV_WORLD_VIEWS);
+      if (ctx.lookdev) {
+        const carViews = ctx.lookdev.car && ctx.lookdev.asset !== 'weather';
+        return Object.keys(carViews ? LOOKDEV_CAR_VIEWS : LOOKDEV_WORLD_VIEWS);
+      }
       return Object.keys(VIEWS);
     },
 
