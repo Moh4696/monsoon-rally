@@ -154,7 +154,7 @@ export function build(ctx) {
   // --- fog: rain haze everywhere, pooled in the valleys by the height term ---
   const roadMin = stageMinY(ctx.stage);
   fogBaseY = roadMin - 3;
-  mistBaseY = roadMin - 5;
+  mistBaseY = roadMin - 2;
   patchFogChunks(fogBaseY, 0.07, 0.7);
   fog = new THREE.FogExp2(0x000000, 0.0028);
   scene.fog = fog;
@@ -506,10 +506,10 @@ export function build(ctx) {
     mist: { sheets, puffs, baseY: mistBaseY },
     setTime(t) {
       night = t === 'night';
-      key.intensity = night ? 0.55 : 3.9;
+      key.intensity = night ? 0.55 : 3.7;
       key.color.setRGB(night ? 0.2 : 1.0, night ? 0.28 : 0.62, night ? 0.42 : 0.38);
       key.castShadow = !night;
-      hemi.intensity = night ? 0.85 : 1.65;
+      hemi.intensity = night ? 0.85 : 1.75;
       hemi.color.setRGB(night ? 0.1 : 0.36, night ? 0.14 : 0.45, night ? 0.22 : 0.56);
       hemi.groundColor.setRGB(night ? 0.012 : 0.06, night ? 0.014 : 0.045, night ? 0.02 : 0.035);
       fog.color.setRGB(night ? 0.02 : 0.2, night ? 0.028 : 0.23, night ? 0.042 : 0.26);
