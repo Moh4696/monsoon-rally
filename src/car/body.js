@@ -578,9 +578,9 @@ export function build(ctx) {
 
   // --- bumpers, splitter, tow hooks, plates ---
   const bump = [];
-  bump.push(box(CAR.width + 0.02, 0.2, 0.12, 0, 0.36, CAR.frontZ - 0.03));
-  bump.push(box(CAR.width + 0.02, 0.22, 0.12, 0, 0.37, CAR.rearZ + 0.03));
-  bump.push(box(1.2, 0.03, 0.16, 0, 0.24, CAR.frontZ - 0.08));
+  bump.push(box(CAR.width - 0.06, 0.1, 0.1, 0, 0.3, CAR.frontZ - 0.03));
+  bump.push(box(CAR.width - 0.06, 0.12, 0.1, 0, 0.31, CAR.rearZ + 0.03));
+  bump.push(box(1.3, 0.025, 0.14, 0, 0.235, CAR.frontZ - 0.07));
   add(mergeGeometries(bump), trim);
   const hooks = [];
   for (const s of [-1, 1]) {

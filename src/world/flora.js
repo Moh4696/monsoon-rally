@@ -15,19 +15,19 @@
 import * as THREE from 'three';
 import { makeRng } from '../lib/rng.js';
 import { applyWetness, patchMaterial } from '../lib/materials.js';
+import { LAYER_NO_REFLECT } from '../lib/reflection.js';
 import { dataTexture, pixelTexture, normalFromHeight } from '../lib/canvasTex.js';
 import { fbm2, ridged2, smoothstep, clamp, tileFbm2 } from '../lib/noise.js';
 
 const BENCH = 2.1; // bench height in metres (must match terrain.js)
-const TIER_NEAR = 13; // m from the road edge: dense leaf clusters
+const TIER_NEAR = 12; // m from the road edge: dense leaf clusters
 const TIER_MID = 40; // m from the road edge: sparse leaf clusters, hedge mesh beyond
 const TIER_IMPOSTOR = 150; // m from the road: impostors only beyond this
 const CELL = 80; // tea chunk size in metres
 const TEA_LEN = 1.34, TEA_WID = 1.1, TEA_HGT = 0.9; // one bush of a pruned row
 
 const uTime = { value: 0 };
-const uHaze = { value: new THREE.Color(0x2a3438) };
-const HAZE_GAIN = 1.45;
+const uHaze = { value: new THREE.Color(0x8a9399) };
 const UP = new THREE.Vector3(0, 1, 0);
 
 // --- small vector helpers (plain arrays, geometry build time only) ----------
@@ -175,29 +175,29 @@ function teaSprigTexture(rng) {
   const leaves = [];
   // opaque hub: the dark inner core of the bush samples the centre of the card
   leaves.push({ x: 0.5, y: 0.5, ang: 0.5, len: 0.36, wid: 0.32, r: 0.13, g: 0.25, b: 0.08 });
-  const n = 16;
+  const n = 26;
   for (let i = 0; i < n; i++) {
-    const ang = (i / n) * Math.PI * 2 + rng.range(-0.22, 0.22);
-    const rad = rng.range(0.19, 0.27);
+    const ang = (i / n) * Math.PI * 2 * 2.4 + rng.range(-0.3, 0.3);
+    const rad = rng.range(0.14, 0.33);
     const c = tint(rng, [0.2, 0.4, 0.115], 0.24);
     leaves.push({
       x: 0.5 + Math.cos(ang) * rad,
       y: 0.5 + Math.sin(ang) * rad,
-      ang: ang + rng.range(-0.45, 0.45),
-      len: rng.range(0.26, 0.36),
-      wid: rng.range(0.115, 0.16),
+      ang: ang + rng.range(-0.9, 0.9),
+      len: rng.range(0.17, 0.25),
+      wid: rng.range(0.075, 0.105),
       r: c[0], g: c[1], b: c[2],
     });
   }
-  for (let i = 0; i < 6; i++) {
-    const ang = rng.range(0, Math.PI * 2), rad = rng.range(0.2, 0.34);
-    const c = tint(rng, [0.4, 0.55, 0.19], 0.15);
+  for (let i = 0; i < 8; i++) {
+    const ang = rng.range(0, Math.PI * 2), rad = rng.range(0.15, 0.36);
+    const c = tint(rng, [0.33, 0.5, 0.16], 0.15);
     leaves.push({
       x: 0.5 + Math.cos(ang) * rad,
       y: 0.5 + Math.sin(ang) * rad,
       ang: ang + rng.range(-0.6, 0.6),
-      len: rng.range(0.15, 0.22),
-      wid: rng.range(0.06, 0.085),
+      len: rng.range(0.1, 0.15),
+      wid: rng.range(0.045, 0.06),
       r: c[0], g: c[1], b: c[2],
     });
   }
@@ -213,19 +213,19 @@ function singleLeafTexture() {
 function oakSprayTexture(rng) {
   const leaves = [];
   leaves.push({ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.95, wid: 0.022, r: 0.23, g: 0.2, b: 0.14 });
-  const pairs = 13;
+  const pairs = 20;
   for (let i = 0; i < pairs; i++) {
-    const t = 0.07 + (i / pairs) * 0.85;
-    const len = 0.3 * (1 - 0.42 * t) * rng.range(0.85, 1.12);
+    const t = 0.05 + (i / pairs) * 0.9;
+    const len = 0.25 * (1 - 0.4 * t) * rng.range(0.85, 1.12);
     for (const sg of [-1, 1]) {
-      const a = Math.PI / 2 + sg * rng.range(0.95, 1.22);
-      const c = tint(rng, [0.25, 0.35, 0.21], 0.2);
+      const a = Math.PI / 2 + sg * rng.range(0.85, 1.25);
+      const c = tint(rng, [0.23, 0.39, 0.18], 0.2);
       leaves.push({
         x: 0.5 + Math.cos(a) * len * 0.5,
         y: t + Math.sin(a) * len * 0.5,
         ang: a,
         len,
-        wid: len * 0.22,
+        wid: len * 0.3,
         r: c[0], g: c[1], b: c[2],
       });
     }
@@ -286,13 +286,13 @@ function barkTextures() {
     (u, v) => {
       const a = ridge(u, v);
       const b = tileFbm2(u * 30 + 5.1, v * 10 + 2.3, 10, 3) * 0.5 + 0.5;
-      let r = 0.125 + 0.2 * a + 0.06 * b;
-      let g = 0.11 + 0.175 * a + 0.055 * b;
-      let bl = 0.095 + 0.15 * a + 0.05 * b;
-      const li = smoothstep(0.6, 0.78, tileFbm2(u * 3 + 1.7, v * 3 - 0.4, 3, 3) * 0.5 + 0.5) * 0.72;
-      r = r * (1 - li) + 0.4 * li;
-      g = g * (1 - li) + 0.44 * li;
-      bl = bl * (1 - li) + 0.36 * li;
+      let r = 0.16 + 0.15 * a + 0.05 * b;
+      let g = 0.145 + 0.135 * a + 0.045 * b;
+      let bl = 0.13 + 0.12 * a + 0.04 * b;
+      const li = smoothstep(0.64, 0.82, tileFbm2(u * 3 + 1.7, v * 3 - 0.4, 3, 3) * 0.5 + 0.5) * 0.5;
+      r = r * (1 - li) + 0.34 * li;
+      g = g * (1 - li) + 0.37 * li;
+      bl = bl * (1 - li) + 0.31 * li;
       return [r, g, bl];
     },
     { aniso: 8 }
@@ -325,7 +325,7 @@ function impostorTreeTexture(rng) {
   for (const [y, w] of layers) {
     const n = 12;
     for (let i = 0; i < n; i++) {
-      const c = tint(rng, [0.16, 0.27, 0.15], 0.22);
+      const c = tint(rng, [0.21, 0.34, 0.19], 0.22);
       leaves.push({
         x: 0.5 + rng.range(-0.5, 0.5) * w,
         y: y + rng.range(-0.045, 0.045),
@@ -339,13 +339,13 @@ function impostorTreeTexture(rng) {
   return leafTexture(128, leaves);
 }
 
-/** Silhouette of the farthest ridge: alpha is the skyline. */
+/** Silhouette of the farthest ridge: alpha is the skyline. Kept smooth on purpose. */
 function ridgeTexture() {
-  const w = 256, h = 64;
+  const w = 512, h = 128;
   const data = new Uint8Array(w * h * 4);
   for (let x = 0; x < w; x++) {
     const u = x / w;
-    const sil = 0.5 + 0.28 * (fbm2(u * 9, 3.3, 4) * 0.5 + 0.5) + 0.14 * (fbm2(u * 31, 7.7, 3) * 0.5 + 0.5);
+    const sil = 0.5 + 0.32 * (fbm2(u * 4, 3.3, 3) * 0.5 + 0.5) + 0.06 * (fbm2(u * 12, 7.7, 2) * 0.5 + 0.5);
     for (let y = 0; y < h; y++) {
       const v = (y + 0.5) / h;
       const o = (y * w + x) * 4;
@@ -457,8 +457,8 @@ function teaNormal(a, x) {
 }
 
 /** Dark inner body of a bush so the leaf cards never show daylight through the row. */
-function teaCore(gb, shrink, shade) {
-  const AS = 6, XS = 2;
+function teaCore(gb, shrink, shade, AS = 6) {
+  const XS = 2;
   for (let i = 0; i <= XS; i++) {
     const x = (-TEA_LEN / 2) * 0.86 + TEA_LEN * 0.86 * (i / XS);
     for (let j = 0; j <= AS; j++) {
@@ -477,9 +477,9 @@ function teaCore(gb, shrink, shade) {
 }
 
 /** A bush made of leaf-cluster cards lying on the hedge surface with bent normals. */
-function teaBushGeo(rng, { cards, size }) {
+function teaBushGeo(rng, { cards, size, coreSegs = 6 }) {
   const gb = new GeoBuilder();
-  teaCore(gb, 0.8, 0.32);
+  teaCore(gb, 0.8, 0.32, coreSegs);
   for (let i = 0; i < cards; i++) {
     const x = rng.range(-TEA_LEN / 2, TEA_LEN / 2);
     const a = rng.range(0.07, Math.PI - 0.07);
@@ -514,7 +514,7 @@ function teaBushGeo(rng, { cards, size }) {
 /** Cheap far hedge: one arch strip, opaque, carrying the leaf normal map. */
 function teaHedgeGeo() {
   const gb = new GeoBuilder();
-  const AS = 6, XS = 2;
+  const AS = 5, XS = 2;
   let arc = 0, prev = null;
   for (let j = 0; j <= AS; j++) {
     const a = 0.02 + (j / AS) * (Math.PI - 0.04);
@@ -638,15 +638,16 @@ function oakGeos(rng, variant) {
     }
     tips.push([ax + Math.cos(dir) * len, y0 + len * (elev + 0.25), az + Math.sin(dir) * len, len, f]);
   }
-  // canopy: flat tiers of leaf sprays around every limb, plus a crown
-  const card = (cx, cy, cz, size, shade) => {
-    const yaw = rng.range(0, 6.283), tilt = rng.range(-0.45, 0.45);
+  // canopy: layered tiers of leaf sprays. Every tier mixes flat sprays, drooping
+  // rim sprays and a few upright ones so it reads as a volume from any side.
+  const card = (cx, cy, cz, size, shade, tilt) => {
+    const yaw = rng.range(0, 6.283);
     const U = [Math.cos(yaw), 0, Math.sin(yaw)];
     const V = [-Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)];
     const N = cross(U, V);
     const h = size / 2;
-    const hue = rng.range(0.8, 1.18);
-    const r = shade * hue * rng.range(0.9, 1.12), g = shade * hue, b = shade * hue * rng.range(0.86, 1.06);
+    const hue = rng.range(0.8, 1.2);
+    const r = shade * hue * rng.range(0.88, 1.14), g = shade * hue, b = shade * hue * rng.range(0.82, 1.04);
     const corner = (su, sv) => {
       const n = norm([N[0] * 0.3 + U[0] * su * 0.22 + V[0] * sv * 0.22, 0.78, N[2] * 0.3 + U[2] * su * 0.22 + V[2] * sv * 0.22]);
       return leaf.vert(cx + (U[0] * su + V[0] * sv) * h, cy + (U[1] * su + V[1] * sv) * h, cz + (U[2] * su + V[2] * sv) * h, n[0], n[1], n[2], 0.5 + 0.5 * su, 0.5 + 0.5 * sv, r, g, b);
@@ -655,15 +656,19 @@ function oakGeos(rng, variant) {
     leaf.quad(k0, k1, k2, k3);
   };
   for (const [tx, ty, tz, len, f] of tips) {
-    for (let i = 0; i < 9; i++) {
-      const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * (1.3 + len * 0.4);
-      card(tx + Math.cos(a) * rr, ty + rng.range(-0.55, 0.3), tz + Math.sin(a) * rr, rng.range(1.3, 2.1), 0.72 + 0.3 * f);
+    const reach = 1.5 + len * 0.45;
+    for (let i = 0; i < 13; i++) {
+      const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * reach;
+      const rim = rr / reach;
+      const tilt = rim > 0.55 ? rng.range(0.45, 1.25) * (rng.chance(0.5) ? 1 : -1) : rng.range(-0.4, 0.4);
+      card(tx + Math.cos(a) * rr, ty + rng.range(-0.7, 0.35) - rim * 0.55, tz + Math.sin(a) * rr, rng.range(1.0, 1.7), 0.68 + 0.34 * f, tilt);
     }
   }
   const [tx0, tz0] = axis(H);
-  for (let i = 0; i < 10; i++) {
-    const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * 1.9;
-    card(tx0 + Math.cos(a) * rr, H + rng.range(-0.9, 0.6), tz0 + Math.sin(a) * rr, rng.range(1.3, 2.0), 1.02);
+  for (let i = 0; i < 16; i++) {
+    const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * 2.1;
+    const rim = rr / 2.1;
+    card(tx0 + Math.cos(a) * rr, H + rng.range(-1.0, 0.7) - rim * 0.5, tz0 + Math.sin(a) * rr, rng.range(1.0, 1.6), 1.02, rim > 0.5 ? rng.range(0.4, 1.2) * rng.sign() : rng.range(-0.4, 0.4));
   }
   return { bark: bark.build(), leaf: leaf.build(), height: H };
 }
@@ -678,8 +683,8 @@ function grassTuftGeo(rng, blades) {
     const wx = -dz, wz = dx;
     const bx = dx * r0, bz = dz * r0;
     const lean = rng.range(0.18, 0.6);
-    const h = rng.range(0.3, 0.62);
-    const w = rng.range(0.02, 0.036);
+    const h = rng.range(0.22, 0.48);
+    const w = rng.range(0.012, 0.022);
     const nx = dx * 0.22, ny = 0.97, nz = dz * 0.22;
     const c0 = [0.03, 0.065, 0.018], c1 = [0.085, 0.17, 0.045], c2 = [0.16, 0.26, 0.075];
     const k = rng.range(0.8, 1.2);
@@ -808,7 +813,7 @@ function placeTea(ctx, st, rng, hasTerraces) {
   const F = st.features;
   const out = [];
   const p = {}, q = {};
-  const SPACING = 1.28;
+  const SPACING = 1.3;
   const push = (x, z, tx, tz, edge) => {
     st.nearest(x, z, q);
     const y = ctx.heightAt(x, z);
@@ -878,7 +883,7 @@ function placeTea(ctx, st, rng, hasTerraces) {
   } else {
     // no benches here (the lookdev mini stage): rows parallel to the road
     const sA = st.sMin - 25, sB = st.sMax + 25;
-    for (let d = 4.6; d <= 45; d += 1.95) {
+    for (let d = 4.6; d <= 45; d += 2.1) {
       for (const side of [-1, 1]) {
         for (let s = sA; s <= sB; s += SPACING) {
           st.sample(s, p);
@@ -998,11 +1003,11 @@ function scatterVerge(ctx, st, rng) {
     for (const side of [-1, 1]) {
       for (let k = 0; k < 2; k++) {
         const b = probe(s + rng.range(-0.4, 0.4), side, 0.25 + 3.4 * Math.pow(rng.next(), 1.6));
-        if (b) addGrass(b);
+        if (b) addGrass(b, 1.25);
       }
-      if (rng.chance(0.6)) {
+      if (rng.chance(0.45)) {
         const b = probe(s, side, 2 + 8 * rng.next());
-        if (b) addGrass(b, 1.15);
+        if (b) addGrass(b, 1.4);
       }
       if (rng.chance(0.22)) {
         const b = probe(s, side, 1.2 + 8 * Math.pow(rng.next(), 1.5));
@@ -1036,7 +1041,7 @@ export function build(ctx) {
   const scene = ctx.scene;
   const F = st.features;
   const isMini = !!F.mini;
-  const hasTerraces = !!(F.terraces && F.terraces.s1 > F.terraces.s0);
+  const hasTerraces = !!(F.terraces && F.terraces.s1 - F.terraces.s0 > 50);
   const applyWet = (ctx.mats && ctx.mats.applyWetness) || applyWetness;
   const rng = makeRng(4242);
   const rTree = rng.fork(11), rTea = rng.fork(22), rVerge = rng.fork(33), rGeo = rng.fork(44), rFar = rng.fork(55);
@@ -1096,7 +1101,7 @@ export function build(ctx) {
   const impostorMat = new THREE.MeshStandardMaterial({
     map: impostorTreeTexture(rGeo.fork(5)), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, metalness: 0,
   });
-  applyWet(impostorMat, { amount: 0.5, darken: 0.7, gloss: 0.4, up: 0.3 });
+  applyWet(impostorMat, { amount: 0.4, darken: 0.82, gloss: 0.5, up: 0.3 });
 
   const hillMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, fog: false });
   hillPatch(hillMat);
@@ -1133,8 +1138,7 @@ export function build(ctx) {
   const anchorTarget = isMini ? 62 : F.terraces.s0 + 90;
   let anchorBush = null, anchorCost = 1e9;
   for (const b of tea) {
-    if (b.tier !== 0) continue;
-    const cost = Math.abs(b.s - anchorTarget) + Math.max(0, b.edge - 9) * 3;
+    const cost = Math.abs(b.s - anchorTarget) + Math.max(0, b.edge - 9) * 3 + (b.tier === 0 ? 0 : 4);
     if (cost < anchorCost) {
       anchorCost = cost;
       anchorBush = b;
@@ -1162,6 +1166,8 @@ export function build(ctx) {
       anchor.tree = t;
       tea = clearOfTrunks(tea);
     }
+    // the bushes the close-up camera sees get the dense leaf clusters
+    for (const o of tea) if (Math.hypot(o.x - b.x, o.z - b.z) < 4.5) o.tier = 0;
   }
 
   for (const t of trees.list) emitTree(t);
@@ -1196,14 +1202,16 @@ export function build(ctx) {
 
   const teaMeshes = [];
   const tiers = [
-    { geo: teaBushGeo(rGeo.fork(20), { cards: 40, size: 0.42 }), mat: teaMat, cast: true, name: 'tea-near' },
-    { geo: teaBushGeo(rGeo.fork(21), { cards: 12, size: 0.66 }), mat: teaMat, cast: true, name: 'tea-mid' },
-    { geo: teaHedgeGeo(), mat: hedgeMat, cast: false, name: 'tea-far' },
+    { geo: teaBushGeo(rGeo.fork(20), { cards: 26, size: 0.4 }), mat: teaMat, cast: true, layer: 0, name: 'tea-near' },
+    { geo: teaBushGeo(rGeo.fork(21), { cards: 9, size: 0.62, coreSegs: 4 }), mat: teaMat, cast: false, layer: 1, name: 'tea-mid' },
+    { geo: teaHedgeGeo(), mat: hedgeMat, cast: false, layer: 1, name: 'tea-far' },
   ];
   tiers.forEach((t, i) => {
     const items = tea.filter((b) => b.tier === i);
     if (!items.length) return;
-    teaMeshes.push(...instancedChunks(scene, t.geo, t.mat, items, { cell: CELL, cast: t.cast, name: t.name }));
+    const meshes = instancedChunks(scene, t.geo, t.mat, items, { cell: CELL, cast: t.cast, name: t.name });
+    for (const m of meshes) m.layers.set(t.layer); // mid and far rows are skipped by the puddle reflection pass
+    teaMeshes.push(...meshes);
   });
 
   // real leaves on the bushes around the anchor
@@ -1226,11 +1234,11 @@ export function build(ctx) {
     }
   }
   const chunkLen = Math.max(280, (st.sMax - st.sMin) / 10);
-  const vergeMeshes = [
-    ...instancedChunks(scene, grassTuftGeo(rGeo.fork(40), 4), grassMat, verge.grass, { chunkLen, sMin: st.sMin, name: 'grass' }),
-    ...instancedChunks(scene, fernGeo(rGeo.fork(41), 8), fernMat, verge.ferns, { chunkLen: chunkLen * 1.7, sMin: st.sMin, name: 'fern' }),
-    ...instancedChunks(scene, mossGeo(), mossMat, verge.moss, { chunkLen: chunkLen * 3.4, sMin: st.sMin, name: 'moss' }),
-  ];
+  const grassMeshes = instancedChunks(scene, grassTuftGeo(rGeo.fork(40), 5), grassMat, verge.grass, { chunkLen, sMin: st.sMin, name: 'grass' });
+  const fernMeshes = instancedChunks(scene, fernGeo(rGeo.fork(41), 8), fernMat, verge.ferns, { chunkLen: chunkLen * 1.7, sMin: st.sMin, name: 'fern' });
+  const mossMeshes = instancedChunks(scene, mossGeo(), mossMat, verge.moss, { chunkLen: chunkLen * 3.4, sMin: st.sMin, name: 'moss' });
+  for (const m of [...fernMeshes, ...mossMeshes]) m.layers.set(LAYER_NO_REFLECT);
+  const vergeMeshes = [...grassMeshes, ...fernMeshes, ...mossMeshes];
 
   // ---- far tree impostors (150 m and beyond) ------------------------------
   const far = [];
@@ -1252,6 +1260,7 @@ export function build(ctx) {
     }
   }
   const farMeshes = instancedChunks(scene, impostorGeo(), impostorMat, far, { cell: 1e6, name: 'far-tree' });
+  for (const m of farMeshes) m.layers.set(LAYER_NO_REFLECT);
 
   // ---- distant hills -----------------------------------------------------
   const hills = buildHills(ctx, st, hillMat, ridgeMat);
@@ -1279,7 +1288,9 @@ export function build(ctx) {
 function buildHills(ctx, st, hillMat, ridgeMat) {
   const b = st.bounds;
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-  const Rin = Math.min((b.maxX - b.minX) / 2, (b.maxZ - b.minZ) / 2) + 180; // inside the far terrain grid
+  const half = Math.min((b.maxX - b.minX) / 2, (b.maxZ - b.minZ) / 2);
+  const Rin = Math.max(half + 180, 620); // first ridge, inside or just beyond the far terrain grid
+  const apronR0 = half + 200; // apron starts under the terrain grid, so there is never a hole
   const gb = new GeoBuilder(true);
   // tallest to the west (-X) and north (-Z)
   const boost = (dx, dz) => 1 + 0.75 * Math.max(0, -dx) + 0.6 * Math.max(0, -dz);
@@ -1306,28 +1317,29 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
       }
     }
   };
-  // apron: a misty valley floor under everything, so there is never a hole beyond the terrain
-  strip(72, 6, Rin - 60, Rin + 2100, (x, z) => st.fieldY(x, z) - 30, () => 1, () => [0.05, 0.075, 0.05]);
+  // apron: a misty valley floor under everything beyond the terrain grid
+  strip(96, 8, apronR0, Rin + 2100, (x, z, t) => st.fieldY(x, z) - 2 - 28 * smoothstep(0, 0.2, t), () => 1, () => [0.05, 0.075, 0.05]);
   const rings = [
-    { r0: Rin, r1: Rin + 240, ang: 4.0, na: 96 },
-    { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 96 },
-    { r0: Rin + 840, r1: Rin + 1400, ang: 8.3, na: 120 },
+    { r0: Rin, r1: Rin + 240, ang: 4.0, na: 200 },
+    { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 200 },
+    { r0: Rin + 840, r1: Rin + 1400, ang: 8.3, na: 220 },
   ];
+  const prof = (t) => (t < 0.5 ? Math.pow(smoothstep(0, 0.5, t), 0.85) : 1 - 0.55 * smoothstep(0.5, 1, t));
   for (const ring of rings) {
     const crestR = (ring.r0 + ring.r1) / 2;
     strip(
       ring.na, 6, ring.r0, ring.r1,
       (x, z, t, dx, dz) => {
-        const H = Math.tan((ring.ang * Math.PI) / 180) * crestR * boost(dx, dz) * (0.62 + 0.76 * (fbm2(dx * 3.1 + ring.r0 * 0.01, dz * 3.1 - 7.3, 3) * 0.5 + 0.5));
-        const prof = t < 0.5 ? Math.pow(smoothstep(0, 0.5, t), 0.85) : 1 - 0.55 * smoothstep(0.5, 1, t);
-        const spur = (ridged2(x / 260, z / 260, 3) - 0.4) * 0.5 * H * (0.35 + 0.65 * prof);
-        return st.fieldY(x, z) - 22 + H * prof + spur;
+        const H = Math.tan((ring.ang * Math.PI) / 180) * crestR * boost(dx, dz) * (0.66 + 0.68 * (fbm2(dx * 2.2 + ring.r0 * 0.01, dz * 2.2 - 7.3, 3) * 0.5 + 0.5));
+        const p = prof(t);
+        const spur = (fbm2(x / 420 + 3.7, z / 420 - 1.9, 3) - 0.5) * 0.5 * H * (0.3 + 0.7 * p);
+        return st.fieldY(x, z) - 22 + H * p + spur;
       },
-      (t) => clamp(1 - (t < 0.5 ? Math.pow(smoothstep(0, 0.5, t), 0.85) : 1 - 0.55 * smoothstep(0.5, 1, t)) * 1.2, 0, 1),
+      (t) => clamp(1 - prof(t) * 1.2, 0, 1),
       (x, z, t) => {
         const n = fbm2(x / 120, z / 120, 3) * 0.5 + 0.5;
         const k = 0.75 + 0.5 * n + 0.25 * t;
-        return [0.045 * k, 0.075 * k, 0.045 * k];
+        return [0.05 * k, 0.085 * k, 0.055 * k];
       }
     );
   }
@@ -1336,19 +1348,20 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
   const mesh = new THREE.Mesh(geo, hillMat);
   mesh.name = 'hills';
   mesh.frustumCulled = false;
+  mesh.layers.set(LAYER_NO_REFLECT);
   ctx.scene.add(mesh);
 
   // the farthest ridge is an impostor card ring, well beyond 150 m
   const ib = new GeoBuilder(true);
-  const na = 96, r = Rin + 2000;
+  const na = 120, r = Rin + 2000;
   for (let i = 0; i <= na; i++) {
     const th = (i / na) * Math.PI * 2;
     const dx = Math.cos(th), dz = Math.sin(th);
     const x = cx + dx * r, z = cz + dz * r;
-    const H = Math.tan((9.4 * Math.PI) / 180) * r * boost(dx, dz) * (0.7 + 0.6 * (fbm2(dx * 2.3 + 11, dz * 2.3 + 4, 3) * 0.5 + 0.5));
+    const H = Math.tan((9.4 * Math.PI) / 180) * r * boost(dx, dz) * (0.75 + 0.5 * (fbm2(dx * 2.3 + 11, dz * 2.3 + 4, 3) * 0.5 + 0.5));
     const yb = st.fieldY(x, z) - 60;
-    ib.vert(x, yb, z, -dx, 0.2, -dz, (i / na) * 14, 0, 0.05, 0.075, 0.05, 0.6);
-    ib.vert(x, yb + H * 1.25, z, -dx, 0.2, -dz, (i / na) * 14, 1, 0.05, 0.075, 0.05, 0);
+    ib.vert(x, yb, z, -dx, 0.2, -dz, (i / na) * 10, 0, 0.05, 0.075, 0.05, 0.6);
+    ib.vert(x, yb + H * 1.3, z, -dx, 0.2, -dz, (i / na) * 10, 1, 0.05, 0.075, 0.05, 0);
   }
   for (let i = 0; i < na; i++) {
     const a = i * 2, bb = a + 2, c = a + 1, d = a + 3;
@@ -1358,12 +1371,19 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
   const imp = new THREE.Mesh(ib.build(), ridgeMat);
   imp.name = 'hill-impostor';
   imp.frustumCulled = false;
+  imp.layers.set(LAYER_NO_REFLECT);
   ctx.scene.add(imp);
   return [mesh, imp];
 }
 
 export function update(dt, ctx) {
   uTime.value = ctx.clock.t;
+  // The ridges fade toward the brightness of the sky at the horizon, not toward
+  // the (much darker) scene fog; the fog's luminance still drives day and night.
   const fog = ctx.scene.fog;
-  if (fog && fog.color) uHaze.value.copy(fog.color).multiplyScalar(HAZE_GAIN);
+  if (fog && fog.color) {
+    const luma = 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b;
+    const k = clamp(luma / 0.032, 0, 4);
+    uHaze.value.setRGB(0.21 * k, 0.235 * k, 0.26 * k);
+  }
 }

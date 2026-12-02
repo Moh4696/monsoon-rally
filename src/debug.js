@@ -84,7 +84,7 @@ const VIEWS = {
     setup(c) {
       setTime('dusk');
       const f = c.stage.features;
-      c.car.place((f.ridgeStraight.s0 + f.ridgeStraight.s1) / 2 - 20, -1.3, 0);
+      c.car.place((f.ridgeStraight.s0 + f.ridgeStraight.s1) / 2 - 20, 0.9, 0);
       c.car.odo = 700;
       c.settings.lightPod = true;
       c.events.emit('lightPod', true);
@@ -97,7 +97,7 @@ const VIEWS = {
     setup(c) {
       setTime('dusk');
       const f = c.stage.features;
-      c.car.place((f.ridgeStraight.s0 + f.ridgeStraight.s1) / 2 - 20, -1.3, 0);
+      c.car.place((f.ridgeStraight.s0 + f.ridgeStraight.s1) / 2 - 20, 0.9, 0);
       c.car.odo = 700;
       c.inputOverride = { throttle: 0, brake: 0, steer: 0.3, handbrake: false };
       const w = WHEELS[0];
@@ -161,7 +161,9 @@ const VIEWS = {
       c.settings.lightPod = true;
       c.events.emit('lightPod', true);
       c.inputOverride = { throttle: 0.4, brake: 0, steer: 0, handbrake: false };
-      c.debugView = relView([-2.3, 0.9, -5.2], [0, 0.7, 0.4], 40);
+    },
+    after(c) {
+      c.debugView = relView([-2.6, 0.95, -5.4], [0, 0.7, 0.4], 42);
     },
   },
 };
@@ -227,11 +229,12 @@ function api() {
       ctx.game.restart();
       ctx.game.start();
       v.setup(ctx);
+      warmup(v.warm);
+      if (v.after) v.after(ctx);
       if (ctx.debugView) {
         const g = ctx.heightAt(ctx.debugView.pos.x, ctx.debugView.pos.z) + 0.9;
         if (ctx.debugView.pos.y < g) ctx.debugView.pos.y = g;
       }
-      warmup(v.warm);
       ctx.clock.frozen = true;
       return true;
     },

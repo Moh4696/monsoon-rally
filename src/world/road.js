@@ -73,8 +73,8 @@ function buildPuddles(rng) {
     blob(s0, rng.range(-1.0, 1.0), rng.range(1.2, 3.5), rng.range(0.4, 0.8), rng.range(0.6, 0.9));
   }
   // the puddle the hero and wheel-macro shots look at
-  blob(558.5, -2.5, 2.3, 0.62, 1);
-  blob(561.2, -2.05, 1.5, 0.45, 1);
+  blob(558.4, -1.25, 2.4, 0.6, 1);
+  blob(561.0, -0.85, 1.5, 0.42, 1);
   // the run-in and run-out of the ford
   const f = st.features.splash;
   blob(f.s - 13, 0.4, 4, 1.2, 0.9);
@@ -99,9 +99,9 @@ function buildGravelTextures() {
       const f = tileFbm2(u * 42, v * 42, 42, 3) * 0.5 + 0.5;
       const g2 = tileFbm2(u * 96 + 2.7, v * 96 - 1.3, 96, 2) * 0.5 + 0.5;
       // laterite: red-brown fines with a fine gravelly speckle
-      let r = 0.42 + n * 0.1 + f * 0.045 + g2 * 0.06;
-      let g = 0.2 + n * 0.06 + f * 0.028 + g2 * 0.04;
-      let b = 0.125 + n * 0.035 + f * 0.018 + g2 * 0.028;
+      let r = 0.4 + n * 0.1 + f * 0.04 + g2 * 0.05;
+      let g = 0.205 + n * 0.06 + f * 0.026 + g2 * 0.035;
+      let b = 0.14 + n * 0.035 + f * 0.018 + g2 * 0.026;
       return [r, g, b];
     },
     { aniso: 16 }
@@ -124,7 +124,7 @@ function buildGravelTextures() {
   const normal = normalFromHeight(
     512,
     (u, v) => tileFbm2(u * 30, v * 30, 30, 4) * 0.5 + 0.5 + tileFbm2(u * 90, v * 90, 90, 2) * 0.3,
-    1.9,
+    1.15,
     { aniso: 16 }
   );
   return { albedo, normal };
@@ -135,7 +135,7 @@ function makeRoadMaterial(ctx) {
   const mat = new THREE.MeshStandardMaterial({
     map: tex.albedo,
     normalMap: tex.normal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.6, 0.6),
     roughness: 0.93,
     metalness: 0,
   });
@@ -426,7 +426,7 @@ function buildFord(ctx) {
   float rk = uReflStrength * (1.0 - smoothstep(0.0, 0.6, abs(vWorldY - uReflPlaneY)));
   vec3 refl = texture2DProj(tRefl, vReflCoord).rgb;
   float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
-  outgoingLight += refl * fres * rk * 0.55;
+  outgoingLight += refl * fres * rk * 0.4;
 }
 #include <opaque_fragment>`
       );

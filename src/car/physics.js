@@ -41,7 +41,11 @@ const BRAKE_REAR = 3000;
 const DRAG = 0.9; // 0.5 * rho * CdA
 
 const MU = { road: 0.92, puddle: 0.72, shoulder: 0.8, verge: 0.68, tea: 0.5, water: 0.55 };
-const DRAGK = { road: 0, puddle: 25, shoulder: 60, verge: 420, tea: 950, water: 260 };
+// Rolling drag through mud, grass and water, N per (m/s) per wheel. It is
+// capped as a fraction of the wheel load (DRAG_CAP) so that leaving the road
+// never stops the car faster than the tyres can on the road.
+const DRAGK = { road: 0, puddle: 14, shoulder: 18, verge: 85, tea: 210, water: 60 };
+const DRAG_CAP = { water: 0.42 };
 
 // collision sample spheres around the body, car space (x, z)
 const HULL = [
@@ -50,6 +54,14 @@ const HULL = [
 ];
 const HULL_R = 0.34;
 const HULL_Y = 0.55;
+// Collision response against stone, timber and bark. The car is not a rubber
+// ball: it does not bounce back off a wall, the wall grabs the bodywork.
+const SKIN = 0.03; // a hull point this close to a collider counts as touching
+const MU_WALL = 0.85; // Coulomb friction along the wall, on the normal impulse
+const RESTITUTION = 0.05; // only for a real hit; resting contact is dead
+const SCRAPE = 9; // 1/s: exponential loss of along-wall speed while scraping
+const SCRAPE_MAX = 38; // m/s^2 cap on that loss
+const TOUCH_HOLD = 0.06; // s the scrape keeps acting after the last touch
 // body points that must not sink into the ground (sill and roof corners)
 const BODY_PTS = [
   [-0.8, 0.26, -1.95], [0.8, 0.26, -1.95], [-0.8, 0.26, 1.9], [0.8, 0.26, 1.9],
@@ -66,10 +78,13 @@ const vc = new THREE.Vector3(), rc = new THREE.Vector3(), tmp = new THREE.Vector
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const S = {}, S2 = {};
 const hit = {};
+const prevCg = new THREE.Vector3();
+const lastN = new THREE.Vector3(1, 0, 0);
 let gear = 1;
 let shiftTimer = 0;
 let rpm = IDLE;
 let steerAngle = 0;
+let touchHold = 0;
 let stats = null;
 
 function engineTorque(r) {
@@ -128,6 +143,7 @@ export function placeCar(ctx, s, d = 0, kmh = 0) {
     w.load = 0;
   }
   state.maxPenetration = 0;
+  touchHold = 0;
   sync(ctx, 0);
 }
 
@@ -154,6 +170,7 @@ export function placeCarAt(ctx, x, z, yaw, kmh = 0) {
     w.load = 0;
   }
   state.maxPenetration = 0;
+  touchHold = 0;
   sync(ctx, 0);
 }
 
@@ -168,7 +185,7 @@ export function build(ctx) {
     const info = ctx.stage.nearest(state.pos.x, state.pos.z, S2);
     placeCar(ctx, info.s, 0, 0);
   };
-  stats = { steps: 0, maxPen: 0 };
+  stats = { steps: 0, maxPen: 0, contacts: 0, tunnels: 0 };
   ctx.car.resetMetrics = () => resetMetrics(ctx);
   placeCar(ctx, ctx.stage.features.startLine - 2.3, 0, 0);
 }
@@ -209,6 +226,7 @@ function step(ctx, h) {
   const car = ctx.car;
   const inp = ctx.input;
   axes();
+  prevCg.copy(cg);
   F.set(0, -MASS * G, 0);
   T.set(0, 0, 0);
 
@@ -368,8 +386,12 @@ function step(ctx, h) {
     // surface drag
     const dk = DRAGK[S.type] ?? 0;
     if (dk > 0) {
-      v1.copy(vc).multiplyScalar(-dk - (S.type === 'water' ? 40 * speed : 0));
-      F.add(v1);
+      const vmag = vc.length();
+      if (vmag > 0.05) {
+        const f = Math.min(dk * vmag, (DRAG_CAP[S.type] ?? 0.22) * N);
+        v1.copy(vc).multiplyScalar(-f / vmag);
+        F.add(v1);
+      }
     }
     // brake heat
     const heatIn = brake * Math.min(1, Math.abs(vLong) / 20) * (W.front ? 1 : 0.7) * 1.4;
@@ -419,12 +441,35 @@ function step(ctx, h) {
   }
 
   // --- colliders ---
-  for (let it = 0; it < 3; it++) {
+  // A hull point within SKIN of a collider counts as touching, so a car pressed
+  // against a wall stays in contact instead of chattering in and out of it.
+  let touching = false;
+  if (speed * h > 0.2) {
+    // Anti-tunnelling: at speed a hull point can move further than a wall is
+    // thick in one substep. If a point has jumped across a face, undo the move
+    // and resolve from where the substep started.
+    for (const p of HULL) {
+      rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
+      tmp.copy(cg).add(rel);
+      tmp2.copy(prevCg).add(rel);
+      if (tmp.distanceToSquared(tmp2) < 0.04) continue;
+      if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit)) break;
+      const mx = (tmp.x + tmp2.x) * 0.5, my = (tmp.y + tmp2.y) * 0.5, mz = (tmp.z + tmp2.z) * 0.5;
+      if (ctx.colliders.sphereHit(mx, my, mz, HULL_R + SKIN, hit)) {
+        cg.copy(prevCg);
+        touching = true;
+        lastN.set(hit.nx, 0, hit.nz);
+        stats.tunnels++;
+        break;
+      }
+    }
+  }
+  for (let it = 0; it < 4; it++) {
     let worst = 0, wx = 0, wy = 0, wz = 0, nx = 0, nz = 0, wname = null;
     for (const p of HULL) {
       rel.set(p[0], HULL_Y - CG, p[1]).applyQuaternion(carQuat);
       tmp.copy(cg).add(rel);
-      if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R, hit) && hit.depth > worst) {
+      if (ctx.colliders.sphereHit(tmp.x, tmp.y, tmp.z, HULL_R + SKIN, hit) && hit.depth > worst) {
         worst = hit.depth;
         wx = tmp.x;
         wy = tmp.y;
@@ -435,8 +480,12 @@ function step(ctx, h) {
       }
     }
     if (worst <= 0) break;
-    cg.x += nx * worst;
-    cg.z += nz * worst;
+    touching = true;
+    lastN.set(nx, 0, nz);
+    // only the real overlap is pushed out; the skin is a contact margin
+    const push = Math.max(0, worst - SKIN);
+    cg.x += nx * push;
+    cg.z += nz * push;
     rc.set(wx - cg.x, wy - cg.y, wz - cg.z);
     v1.set(nx, 0, nz);
     vc.copy(state.vel).add(tmp2.crossVectors(state.angVel, rc));
@@ -445,15 +494,16 @@ function step(ctx, h) {
       tmp.crossVectors(rc, v1);
       applyIinv(tmp, v2);
       const denom = 1 / MASS + tmp2.crossVectors(v2, rc).dot(v1);
-      const j = (-(1 + 0.18) * vn) / denom;
+      const e = vn < -1.5 ? RESTITUTION : 0;
+      const j = (-(1 + e) * vn) / denom;
       state.vel.addScaledVector(v1, j / MASS);
       state.angVel.addScaledVector(v2, j);
-      // scrape friction along the wall
+      // Coulomb friction along the wall
       v3.copy(vc).addScaledVector(v1, -vn);
       const vt = v3.length();
-      if (vt > 0.2) {
+      if (vt > 0.05) {
         v3.multiplyScalar(1 / vt);
-        const jt = Math.min(0.35 * j, vt * MASS * 0.4);
+        const jt = Math.min(MU_WALL * j, vt * MASS * 0.5);
         state.vel.addScaledVector(v3, -jt / MASS);
         tmp.crossVectors(rc, v3);
         applyIinv(tmp, v2);
@@ -461,6 +511,24 @@ function step(ctx, h) {
       }
       car.lastImpact = { speed: -vn, time: ctx.clock.t, name: wname };
     }
+  }
+  if (touching) {
+    touchHold = TOUCH_HOLD;
+    stats.contacts++;
+  }
+  if (touchHold > 0) {
+    touchHold -= h;
+    // Scraping: stone and timber drag the bodywork hard along the surface, so
+    // a glancing blow scrubs the speed off instead of letting the car slide on.
+    // Only the along-wall part is touched, so the car can still steer away.
+    const vn = state.vel.dot(lastN);
+    tmp.copy(state.vel).addScaledVector(lastN, -vn);
+    const vt = tmp.length();
+    if (vt > 0.05) {
+      const dec = Math.min(SCRAPE * vt, SCRAPE_MAX) * h;
+      state.vel.addScaledVector(tmp, -Math.min(1, dec / vt));
+    }
+    state.angVel.multiplyScalar(1 - Math.min(1, h * 3));
   }
 
   // --- safety net: never leave the world ---

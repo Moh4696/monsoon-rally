@@ -722,7 +722,7 @@ function makeMaterials(ctx, T) {
     emissive: 0xffa850,
     emissiveIntensity: 1.1,
   });
-  const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.35, 0.45) });
+  const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 0.98, 0.34) });
 
   return { painted, stone, dressed, timber, tin, steel, tape, lenses, pane, bulb };
 }
@@ -1342,7 +1342,7 @@ export function build(ctx) {
 
     state.setTime = (t) => {
       const night = t === 'night';
-      lamp.intensity = night ? 560 : 120;
+      lamp.intensity = night ? 640 : 120;
       M.pane.emissiveIntensity = night ? 1.5 : 0.8;
       glow.material.opacity = night ? 0.55 : 0.22;
       glow.scale.setScalar(night ? 3.4 : 1.9);
