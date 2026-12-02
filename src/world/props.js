@@ -1319,7 +1319,7 @@ export function build(ctx) {
     const lp = world(m, lx, lyy - 0.16, lz);
     const lamp = new THREE.SpotLight(0xff9a3c, 1, 42, 1.25, 0.75, 1.6);
     lamp.position.copy(lp);
-    lamp.target.position.copy(world(m, lx, 0, lz + 3.4));
+    lamp.target.position.copy(world(m, lx, 0, lz + 5.2));
     scene.add(lamp, lamp.target);
     ctx.shedLamp = lamp;
 
@@ -1342,7 +1342,7 @@ export function build(ctx) {
 
     state.setTime = (t) => {
       const night = t === 'night';
-      lamp.intensity = night ? 420 : 110;
+      lamp.intensity = night ? 560 : 120;
       M.pane.emissiveIntensity = night ? 1.5 : 0.8;
       glow.material.opacity = night ? 0.55 : 0.22;
       glow.scale.setScalar(night ? 3.4 : 1.9);
