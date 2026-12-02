@@ -693,8 +693,8 @@ function makeMaterials(ctx, T) {
   });
   wet(timber, { amount: 0.7, darken: 0.58, gloss: 0.18 });
 
-  const tin = new THREE.MeshStandardMaterial({ map: T.tin, roughness: 0.48, metalness: 0.7 });
-  wet(tin, { amount: 0.85, darken: 0.74, gloss: 0.08 });
+  const tin = new THREE.MeshStandardMaterial({ map: T.tin, roughness: 0.56, metalness: 0.6 });
+  wet(tin, { amount: 0.7, darken: 0.74, gloss: 0.2 });
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x1d2325, roughness: 0.5, metalness: 0.5 });
   wet(steel, { amount: 0.8, darken: 0.7, gloss: 0.1 });
@@ -800,7 +800,6 @@ export function build(ctx) {
     steel: new Batch(),
     timber: new Batch(),
     dressed: new Batch(),
-    stone: new Batch(),
   };
 
   const frameAt = (s, d, lift = 0, yaw = 0) => {
