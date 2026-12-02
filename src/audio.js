@@ -4,11 +4,13 @@
 let actx = null, engine, engineGain, rainGain, gravelGain, master, splashT = -10;
 
 export function build(ctx) {
+  ctx.audioState = { started: false };
   ctx.events.on('firstInput', () => {
     if (actx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     actx = new AC();
+    ctx.audioState.started = true;
     master = actx.createGain();
     master.gain.value = ctx.settings.muted ? 0 : 0.5;
     master.connect(actx.destination);

@@ -356,7 +356,8 @@ Judged on `tools/drive.mjs --tag handling`, not on screenshots.
    puddles and the splash (check `drive.json` and add your own probes).
 7. Audio is procedural WebAudio only: engine tone from rpm and load, gravel
    from slip, a rain bed, a splash hit; it starts on the first input, M mutes,
-   and no console errors.
+   and no console errors. Expose `ctx.audioState = { started: true }` once the
+   AudioContext exists so `tools/gamecheck.mjs` can verify it.
 
 ## Lib and lead change requests
 
