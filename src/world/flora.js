@@ -651,8 +651,8 @@ function oakGeos(rng, variant) {
       const n = norm([N[0] * 0.3 + U[0] * su * 0.22 + V[0] * sv * 0.22, 0.78, N[2] * 0.3 + U[2] * su * 0.22 + V[2] * sv * 0.22]);
       return leaf.vert(cx + (U[0] * su + V[0] * sv) * h, cy + (U[1] * su + V[1] * sv) * h, cz + (U[2] * su + V[2] * sv) * h, n[0], n[1], n[2], 0.5 + 0.5 * su, 0.5 + 0.5 * sv, r, g, b);
     };
-    const a = corner(-1, -1), b = corner(1, -1), c = corner(1, 1), d = corner(-1, 1);
-    leaf.quad(a, b, c, d);
+    const k0 = corner(-1, -1), k1 = corner(1, -1), k2 = corner(1, 1), k3 = corner(-1, 1);
+    leaf.quad(k0, k1, k2, k3);
   };
   for (const [tx, ty, tz, len, f] of tips) {
     for (let i = 0; i < 9; i++) {

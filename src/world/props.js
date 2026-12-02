@@ -84,20 +84,22 @@ class Batch {
     nx /= l;
     ny /= l;
     nz /= l;
-    let B = b, D = d, U0 = u0, U1 = u1;
+    const C = [a, b, c, d];
+    const UV = [u0, u1, u1, u0];
+    const VV = [v0, v0, v1, v1];
     if (nx * hint[0] + ny * hint[1] + nz * hint[2] < 0) {
-      B = d;
-      D = b;
-      U0 = u1;
-      U1 = u0;
+      // reverse the winding; every corner keeps its own uv
+      C.reverse();
+      UV.reverse();
+      VV.reverse();
       nx = -nx;
       ny = -ny;
       nz = -nz;
     }
-    const i0 = this.vert(a[0], a[1], a[2], nx, ny, nz, U0, v0);
-    const i1 = this.vert(B[0], B[1], B[2], nx, ny, nz, U1, v0);
-    const i2 = this.vert(c[0], c[1], c[2], nx, ny, nz, U1, v1);
-    const i3 = this.vert(D[0], D[1], D[2], nx, ny, nz, U0, v1);
+    const i0 = this.vert(C[0][0], C[0][1], C[0][2], nx, ny, nz, UV[0], VV[0]);
+    const i1 = this.vert(C[1][0], C[1][1], C[1][2], nx, ny, nz, UV[1], VV[1]);
+    const i2 = this.vert(C[2][0], C[2][1], C[2][2], nx, ny, nz, UV[2], VV[2]);
+    const i3 = this.vert(C[3][0], C[3][1], C[3][2], nx, ny, nz, UV[3], VV[3]);
     this.i.push(i0, i1, i2, i0, i2, i3);
     return this;
   }
@@ -488,7 +490,7 @@ function makeDryStone(rng) {
     while (x < W) {
       const w = rng.range(48, 132), hh = rh - rng.range(5, 11);
       const yy = y0 + rng.range(2, 6);
-      const tone = rng.range(0.3, 0.6), warm = rng.range(-0.04, 0.05);
+      const tone = rng.range(0.34, 0.62), warm = rng.range(-0.04, 0.05);
       const cr = Math.round(255 * (tone + warm)), cg = Math.round(255 * tone), cb = Math.round(255 * (tone - warm * 1.3));
       const hv = Math.round(255 * (0.5 + rng.next() * 0.45));
       for (const ox of [0, W, -W]) {
@@ -595,7 +597,7 @@ function makeTin() {
       const n = tileFbm2(u * 16, v * 16, 16, 4) * 0.5 + 0.5;
       const sp = Math.floor(n * 7) / 7;
       const streak = smoothstep(0.6, 0.9, tileFbm2(u * 30 + 2.2, v * 2, 30, 3) * 0.5 + 0.5);
-      const base = 0.54 + sp * 0.2;
+      const base = 0.36 + sp * 0.15;
       return [base * (1 - streak * 0.2) + streak * 0.12, base * (1 - streak * 0.45) + streak * 0.03, base * 1.03 * (1 - streak * 0.62)];
     },
     { aniso: 8 }
@@ -646,8 +648,8 @@ function mossPatch(material, ctx, key, gain) {
   float m1 = texture2D(uMossNoise, vWetWorldPos.xz * 0.19 + vWetWorldPos.y * 0.11).r;
   float m2 = texture2D(uMossNoise, vWetWorldPos.xy * 0.83 + vWetWorldPos.z * 0.71).r;
   float mUp = smoothstep(0.15, 0.8, mN.y);
-  float mBase = 1.0 - smoothstep(0.02, 0.42, vMapUv.y);
-  float mK = smoothstep(0.47, 0.7, m1 * 0.6 + m2 * 0.4 + mUp * 0.26 + mBase * 0.24 + ${gain.toFixed(3)});
+  float mBase = 1.0 - smoothstep(0.02, 0.3, vMapUv.y);
+  float mK = smoothstep(0.5, 0.72, m1 * 0.6 + m2 * 0.4 + mUp * 0.3 + mBase * 0.22 + ${gain.toFixed(3)});
   vec3 mCol = mix(vec3(0.06, 0.11, 0.035), vec3(0.19, 0.26, 0.075), m2);
   diffuseColor.rgb = mix(diffuseColor.rgb, mCol, mK * 0.88);
 }`
@@ -669,7 +671,7 @@ function makeMaterials(ctx, T) {
     roughness: 0.92,
     metalness: 0,
   });
-  wet(stone, { amount: 0.6, darken: 0.6, gloss: 0.22 });
+  wet(stone, { amount: 0.55, darken: 0.72, gloss: 0.24 });
   mossPatch(stone, ctx, 'props-moss-dry', 0);
 
   const dressed = new THREE.MeshStandardMaterial({
@@ -691,7 +693,7 @@ function makeMaterials(ctx, T) {
   });
   wet(timber, { amount: 0.7, darken: 0.58, gloss: 0.18 });
 
-  const tin = new THREE.MeshStandardMaterial({ map: T.tin, roughness: 0.44, metalness: 0.8 });
+  const tin = new THREE.MeshStandardMaterial({ map: T.tin, roughness: 0.48, metalness: 0.7 });
   wet(tin, { amount: 0.85, darken: 0.74, gloss: 0.08 });
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x1d2325, roughness: 0.5, metalness: 0.5 });
@@ -706,7 +708,7 @@ function makeMaterials(ctx, T) {
       color: 0x2a0a08,
       roughness: 0.22,
       metalness: 0,
-      emissive: 0xff2414,
+      emissive: 0xff1a0a,
       emissiveIntensity: 0,
     });
     wet(m, { amount: 0.9, darken: 0.8, gloss: 0.05 });
@@ -1082,12 +1084,12 @@ export function build(ctx) {
       );
       // coping stone
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const hc = 0.15 + rng.next() * 0.12;
+      const hc = 0.12 + rng.next() * 0.1;
       const m = new THREE.Matrix4()
         .makeRotationY(-Math.atan2(b.z - a.z, b.x - a.x))
         .setPosition((a.x + b.x) / 2, (a.y + ta + b.y + tb) / 2 + hc * 0.32, (a.z + b.z) / 2);
       m.multiply(new THREE.Matrix4().makeRotationZ(rng.range(-0.09, 0.09)));
-      addBox(ch, m, len * (0.84 + rng.next() * 0.12), hc, 0.36 + rng.next() * 0.1, 3.0);
+      addBox(ch, m, len * (0.86 + rng.next() * 0.1), hc, 0.32 + rng.next() * 0.08, 3.0);
       // the odd stone that has fallen off the wall
       if (rng.chance(0.12)) {
         const sg = rng.sign();
@@ -1315,9 +1317,9 @@ export function build(ctx) {
     scene.add(bulbMesh);
 
     const lp = world(m, lx, lyy - 0.16, lz);
-    const lamp = new THREE.SpotLight(0xff9a3c, 1, 38, 1.18, 0.7, 1.7);
+    const lamp = new THREE.SpotLight(0xff9a3c, 1, 42, 1.25, 0.75, 1.6);
     lamp.position.copy(lp);
-    lamp.target.position.copy(world(m, lx, 0, lz + 1.3));
+    lamp.target.position.copy(world(m, lx, 0, lz + 3.4));
     scene.add(lamp, lamp.target);
     ctx.shedLamp = lamp;
 
@@ -1340,10 +1342,10 @@ export function build(ctx) {
 
     state.setTime = (t) => {
       const night = t === 'night';
-      lamp.intensity = night ? 230 : 90;
+      lamp.intensity = night ? 420 : 110;
       M.pane.emissiveIntensity = night ? 1.5 : 0.8;
       glow.material.opacity = night ? 0.55 : 0.22;
-      glow.scale.setScalar(night ? 2.8 : 1.7);
+      glow.scale.setScalar(night ? 3.4 : 1.9);
     };
     ctx.events.on('time', state.setTime);
     state.setTime(ctx.settings.time);
@@ -1389,8 +1391,8 @@ export function update(dt, ctx) {
   for (let i = 0; i < 5; i++) {
     const m = s.lenses[i].material;
     const on = lit[i];
-    m.emissive.setHex(green ? 0x2bff6a : 0xff2414);
-    m.emissiveIntensity = on ? (green ? 2.0 : 2.6) : 0;
+    m.emissive.setHex(green ? 0x22e85a : 0xff1a0a);
+    m.emissiveIntensity = on ? (green ? 1.5 : 1.8) : 0;
   }
   if (s.secHand) s.secHand.rotation.x = ((ctx.clock.t % 60) / 60) * Math.PI * 2;
 }
