@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monsoon Rally: SS4 Mistvale Estate</title>
+    <style>
+      :root {
+        --ink: #f2efe8;
+        --dim: #a9b3b0;
+        --teal: #0f6f72;
+        --teal-hi: #3fb6b2;
+        --gold: #f2a51f;
+        --panel: rgba(8, 14, 16, 0.62);
+        --line: rgba(255, 255, 255, 0.14);
+        --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #05080a; overflow: hidden; }
+      body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+      canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+      /* ---------- loading ---------- */
+      #loading {
+        position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+        justify-content: flex-end; padding: 6vh 7vw; gap: 2.2vh;
+        background: radial-gradient(120% 90% at 20% 110%, #12343a 0%, #0a1417 45%, #05080a 100%);
+      }
+      #loading h1 {
+        margin: 0; font-size: clamp(30px, 5.2vw, 74px); letter-spacing: 0.06em; font-weight: 800;
+        text-transform: uppercase; line-height: 0.95;
+      }
+      #loading h1 span { color: var(--gold); }
+      #loading .sub { color: var(--dim); letter-spacing: 0.32em; text-transform: uppercase; font-size: 13px; }
+      #loading ol { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 14px; color: var(--dim); }
+      #loading li { padding: 3px 0; opacity: 0; transition: opacity 0.25s; }
+      #loading li.on { opacity: 1; color: var(--ink); }
+      #loading li.done::after { content: '  ok'; color: var(--teal-hi); }
+      #bar { height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+      #bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal-hi), var(--gold)); transition: width 0.2s; }
+
+      /* ---------- hud ---------- */
+      #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+      #hud.hidden { display: none; }
+      .panel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+        backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+      }
+      #notes {
+        position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+        display: flex; gap: 10px; align-items: stretch; padding: 8px 10px;
+      }
+      #notes .call { min-width: 210px; padding: 6px 12px; border-left: 3px solid var(--gold); }
+      #notes .call.second { border-left-color: var(--teal-hi); opacity: 0.82; }
+      #notes .dist { font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: 0.08em; }
+      #notes .text { font-size: 20px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+      #notes .call.second .text { font-size: 15px; font-weight: 600; }
+
+      #clock { position: absolute; top: 18px; left: 18px; padding: 10px 14px; min-width: 190px; }
+      #clock .stage { font-size: 11px; letter-spacing: 0.26em; color: var(--dim); text-transform: uppercase; }
+      #clock .time { font-family: var(--mono); font-size: 34px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.1; }
+      #clock .split { font-family: var(--mono); font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; gap: 12px; }
+      #clock .split b { color: var(--ink); font-weight: 600; }
+      #clock .split .gain { color: var(--teal-hi); }
+      #clock .split .loss { color: #e9765a; }
+
+      #speedo { position: absolute; right: 18px; bottom: 18px; padding: 10px 14px; text-align: right; min-width: 170px; }
+      #speedo .kmh { font-family: var(--mono); font-size: 44px; font-weight: 700; line-height: 1; }
+      #speedo .unit { font-size: 11px; letter-spacing: 0.24em; color: var(--dim); }
+      #speedo .gear { font-family: var(--mono); font-size: 22px; color: var(--gold); font-weight: 700; }
+      #rpm { height: 6px; margin-top: 8px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+      #rpm i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal-hi) 0%, var(--teal-hi) 70%, var(--gold) 86%, #e9483a 100%); }
+
+      #best { position: absolute; left: 18px; bottom: 18px; padding: 8px 12px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+      #best b { color: var(--ink); }
+
+      #count {
+        position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%);
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+      }
+      #count .lights { display: flex; gap: 12px; padding: 12px 14px; background: rgba(6, 10, 11, 0.8); border: 1px solid var(--line); border-radius: 8px; }
+      #count .lamp { width: 26px; height: 26px; border-radius: 50%; background: #232a2b; border: 1px solid rgba(255, 255, 255, 0.12); }
+      #count .lamp.red { background: #ff3b2f; box-shadow: 0 0 18px #ff3b2f; }
+      #count .lamp.green { background: #35e06a; box-shadow: 0 0 18px #35e06a; }
+      #count .word { font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--dim); text-shadow: 0 1px 6px #000; }
+
+      #finish {
+        position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        padding: 22px 30px; min-width: 380px; display: none;
+      }
+      #finish.on { display: block; }
+      #finish .k { font-size: 11px; letter-spacing: 0.3em; color: var(--dim); text-transform: uppercase; }
+      #finish .big { font-family: var(--mono); font-size: 52px; font-weight: 700; line-height: 1.05; }
+      #finish table { width: 100%; border-collapse: collapse; margin-top: 10px; font-family: var(--mono); font-size: 14px; }
+      #finish td { padding: 4px 0; border-top: 1px solid var(--line); }
+      #finish td:last-child { text-align: right; }
+      #finish .hint { margin-top: 14px; font-size: 12px; color: var(--dim); letter-spacing: 0.06em; }
+
+      #help {
+        position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+        padding: 6px 12px; font-size: 11px; color: var(--dim); letter-spacing: 0.05em; white-space: nowrap;
+      }
+      #help b { color: var(--ink); font-weight: 600; }
+      #camname { position: absolute; right: 18px; top: 18px; padding: 6px 10px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--dim); }
+      #err {
+        position: fixed; left: 12px; bottom: 12px; z-index: 40; max-width: 70vw; font-family: var(--mono); font-size: 12px;
+        color: #ffb4a8; background: rgba(40, 8, 6, 0.85); border: 1px solid #7a2a22; border-radius: 4px; padding: 8px 10px; display: none; white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" class="hidden">
+      <div id="notes" class="panel">
+        <div class="call" id="call0"><div class="dist">--</div><div class="text">--</div></div>
+        <div class="call second" id="call1"><div class="dist">--</div><div class="text">--</div></div>
+      </div>
+      <div id="clock" class="panel">
+        <div class="stage">SS4 Mistvale Estate</div>
+        <div class="time" id="time">0:00.00</div>
+        <div class="split"><span>S1 <b id="sp0">--</b></span><span>S2 <b id="sp1">--</b></span></div>
+      </div>
+      <div id="camname" class="panel">chase</div>
+      <div id="best" class="panel">BEST <b id="besttime">--</b></div>
+      <div id="speedo" class="panel">
+        <div class="kmh" id="kmh">0</div>
+        <div class="unit">KM/H</div>
+        <div class="gear" id="gear">N</div>
+        <div id="rpm"><i></i></div>
+      </div>
+      <div id="count">
+        <div class="lights"><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div></div>
+        <div class="word" id="countword"></div>
+      </div>
+      <div id="finish" class="panel">
+        <div class="k">Stage time</div>
+        <div class="big" id="ftime">0:00.00</div>
+        <table><tbody id="fsplits"></tbody></table>
+        <div class="hint" id="fhint"></div>
+      </div>
+      <div id="help" class="panel">
+        <b>WASD</b> drive &nbsp; <b>Space</b> handbrake &nbsp; <b>C</b> camera &nbsp; <b>N</b> night &nbsp; <b>L</b> light pod &nbsp; <b>R</b> restart &nbsp; <b>T</b> reset &nbsp; <b>M</b> mute &nbsp; <b>H</b> hud
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="sub">Special Stage 4</div>
+      <h1>Monsoon<br />Rally <span>SS4</span></h1>
+      <ol id="loadlines"></ol>
+      <div id="bar"><i></i></div>
+    </div>
+    <div id="err"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

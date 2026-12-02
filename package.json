@@ -1,0 +1,21 @@
+{
+  "name": "monsoon-rally",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 9141 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 9141 --strictPort",
+    "shots": "node tools/shots.mjs",
+    "drive": "node tools/drive.mjs"
+  },
+  "dependencies": {
+    "n8ao": "^2.1.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "vite": "^8.4.1"
+  }
+}
