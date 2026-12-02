@@ -174,7 +174,7 @@ const tint = (rng, base, spread) => {
 function teaSprigTexture(rng) {
   const leaves = [];
   // opaque hub: the dark inner core of the bush samples the centre of the card
-  leaves.push({ x: 0.5, y: 0.5, ang: 0.5, len: 0.36, wid: 0.32, r: 0.13, g: 0.25, b: 0.08 });
+  leaves.push({ x: 0.5, y: 0.5, ang: 0.5, len: 0.36, wid: 0.32, r: 0.16, g: 0.31, b: 0.1 });
   const n = 26;
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * Math.PI * 2 * 2.4 + rng.range(-0.3, 0.3);
@@ -485,7 +485,7 @@ function teaCore(gb, shrink, shade, AS = 6) {
 /** A bush made of leaf-cluster cards lying on the hedge surface with bent normals. */
 function teaBushGeo(rng, { cards, size, coreSegs = 6 }) {
   const gb = new GeoBuilder();
-  teaCore(gb, 0.8, 0.32, coreSegs);
+  teaCore(gb, 0.8, 0.55, coreSegs);
   for (let i = 0; i < cards; i++) {
     const x = rng.range(-TEA_LEN / 2, TEA_LEN / 2);
     const a = rng.range(0.07, Math.PI - 0.07);
@@ -1191,14 +1191,16 @@ export function build(ctx) {
     const ol = Math.hypot(ox, oz) || 1;
     ox /= ol;
     oz /= ol;
-    // camera: 1.5 m from the bush on the same level, preferring the road side so
-    // the frame looks out across the rows rather than back at the road
+    // camera: 1.5 m from the bush, on the same level, looking across the row so
+    // the frame shows the hedge and the trunk rather than the next row's leaves
+    const rowX = Math.cos(b.rot), rowZ = -Math.sin(b.rot);
     let spot = null, bestScore = 1e9;
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       const cx = b.x + Math.cos(a) * 1.5, cz = b.z + Math.sin(a) * 1.5;
       const gy = ctx.heightAt(cx, cz);
-      const score = Math.abs(gy - b.y) * 3 - (Math.cos(a) * -ox + Math.sin(a) * -oz) * 0.6;
+      const across = Math.abs(Math.cos(a) * rowX + Math.sin(a) * rowZ); // 0 = square to the row
+      const score = Math.abs(gy - b.y) * 3 + across * 2.5 - (Math.cos(a) * -ox + Math.sin(a) * -oz) * 0.5;
       if (score < bestScore) {
         bestScore = score;
         spot = { cx, cz, gy };
@@ -1216,6 +1218,8 @@ export function build(ctx) {
       anchor.tree = t;
       tea = clearOfTrunks(tea);
     }
+    // the camera stands in a small clearing, as it would beside a trunk
+    tea = tea.filter((o) => o === b || Math.hypot(o.x - spot.cx, o.z - spot.cz) > 1.9);
     // the bushes the close-up camera sees get the dense leaf clusters
     for (const o of tea) if (Math.hypot(o.x - b.x, o.z - b.z) < 4.5) o.tier = 0;
   }
@@ -1252,15 +1256,17 @@ export function build(ctx) {
 
   const teaMeshes = [];
   const tiers = [
-    { geo: teaBushGeo(rGeo.fork(20), { cards: 26, size: 0.4 }), mat: teaMat, cast: true, layer: 0, name: 'tea-near' },
-    { geo: teaBushGeo(rGeo.fork(21), { cards: 9, size: 0.62, coreSegs: 4 }), mat: teaMat, cast: false, layer: 1, name: 'tea-mid' },
-    { geo: teaHedgeGeo(), mat: hedgeMat, cast: false, layer: 1, name: 'tea-far' },
+    { geo: teaBushGeo(rGeo.fork(20), { cards: 26, size: 0.4 }), mat: teaMat, cast: true, name: 'tea-near' },
+    { geo: teaBushGeo(rGeo.fork(21), { cards: 9, size: 0.62, coreSegs: 4 }), mat: teaMat, cast: false, name: 'tea-mid' },
+    { geo: teaHedgeGeo(), mat: hedgeMat, cast: false, name: 'tea-far' },
   ];
   tiers.forEach((t, i) => {
     const items = tea.filter((b) => b.tier === i);
     if (!items.length) return;
     const meshes = instancedChunks(scene, t.geo, t.mat, items, { cell: CELL, cast: t.cast, name: t.name });
-    for (const m of meshes) m.layers.set(t.layer); // mid and far rows are skipped by the puddle reflection pass
+    // the rows start several metres off the carriageway: the puddles gain nothing
+    // from reflecting them, and skipping the pass keeps the frame inside budget
+    for (const m of meshes) m.layers.set(LAYER_NO_REFLECT);
     teaMeshes.push(...meshes);
   });
 
@@ -1464,7 +1470,7 @@ export function update(dt, ctx) {
   const fog = ctx.scene.fog;
   if (fog && fog.color) {
     const luma = 0.2126 * fog.color.r + 0.7152 * fog.color.g + 0.0722 * fog.color.b;
-    const k = ctx.settings.time === 'night' ? 1 : clamp(0.21 / Math.max(luma, 1e-4), 1, 4);
-    uHaze.value.copy(fog.color).multiplyScalar(k);
+    const lift = ctx.settings.time === 'night' ? 0 : Math.max(0, 0.21 - luma);
+    uHaze.value.setRGB(fog.color.r + lift * 0.92, fog.color.g + lift * 0.96, fog.color.b + lift);
   }
 }
