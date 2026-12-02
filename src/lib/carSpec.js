@@ -61,7 +61,7 @@ export const CAR = {
   lightPod: { x: 0, y: 0.83, z: -1.52, lampRadius: 0.085, spacing: 0.215, count: 4 },
 
   // --- cameras (local) ---
-  bonnetCam: { x: 0, y: 1.06, z: -0.78 },
+  bonnetCam: { x: 0, y: 1.2, z: -1.22 },
   bumperCam: { x: 0, y: 0.56, z: -2.06 },
 };
 

@@ -1,93 +1,626 @@
-// Road: the gravel ribbon with ruts, puddles and the splash.
-// Placeholder: a ribbon with a wet gravel material and a water patch at the ford.
+// Road: the red laterite gravel ribbon with two wheel ruts, loose stones,
+// standing water that mirrors the sky and the lamps, and the stone-lined ford
+// with its spray.
+//
+// The puddle mask is a texture in road space (arc length x lateral offset).
+// The same array is sampled on the CPU, so physics knows exactly where the
+// water is and grip drops in it.
 
 import * as THREE from 'three';
-import { applyWetness } from '../lib/materials.js';
-import { applyPlanarReflection, LAYER_NO_REFLECT } from '../lib/reflection.js';
+import { applyWetness, patchMaterial } from '../lib/materials.js';
+import { pixelTexture, normalFromHeight, blobTexture } from '../lib/canvasTex.js';
+import { LAYER_NO_REFLECT } from '../lib/reflection.js';
+import { tileFbm2, smoothstep, clamp, fbm2 } from '../lib/noise.js';
+import { makeRng } from '../lib/rng.js';
 
-const STEP = 2;
-let water, waterMat;
+const ROW = 1.5;
+const PW = 4096; // puddle mask resolution along the road
+const PH = 32; // and across it
+const RUT = 0.75; // rut centre, metres from the centreline
+// lateral columns: road edge, verge, rut shoulder, rut, rut shoulder, crown...
+// lateral columns: metres from the centreline, except the last which is the skirt
+const COLS = [-1.0, -0.86, -0.7, -0.55, -0.4, -0.2, 0, 0.2, 0.4, 0.55, 0.7, 0.86, 1.0];
+const OUTER = [-1.72, -1.34, 1.34, 1.72]; // shoulder and skirt, as multiples of the half width
 
-export function build(ctx) {
-  const st = ctx.stage;
-  const cols = [-1.0, -0.55, 0, 0.55, 1.0];
-  const pos = [], uv = [], idx = [];
-  const p = {};
-  let rows = 0;
-  for (let s = st.sMin; s <= st.sMax; s += STEP) {
-    st.sample(s, p);
-    const hw = p.halfWidth + 0.6;
-    for (let c = 0; c < cols.length; c++) {
-      const d = cols[c] * hw;
-      pos.push(p.x + p.rx * d, st.roadY(s, d) + 0.015, p.z + p.rz * d);
-      uv.push(cols[c] * 0.5 + 0.5, s / 6);
+let st, puddle, puddleTex, roadMat, waterMat, stones, spray, sprayData, sprayGeo;
+let puddleList = [];
+const p = {};
+const S = {};
+
+function hwAt(s) {
+  return st.sample(s, p).halfWidth;
+}
+
+function maskIndex(s, d, hw) {
+  const u = clamp((s - st.sMin) / (st.sMax - st.sMin), 0, 0.9999);
+  const v = clamp(d / (2 * hw) + 0.5, 0, 0.9999);
+  return Math.floor(v * PH) * PW + Math.floor(u * PW);
+}
+
+/** Puddle depth 0..1 at a road-space position (CPU twin of the shader mask). */
+function puddleAt(s, d) {
+  const hw = hwAt(s);
+  return puddle[maskIndex(s, d, hw)];
+}
+
+function buildPuddles(rng) {
+  puddle = new Float32Array(PW * PH);
+  puddleList = [];
+  const blob = (s0, dc, len, wd, depth = 1) => {
+    for (let s = s0 - len; s <= s0 + len; s += 0.4) {
+      if (s < st.sMin + 2 || s > st.sMax - 2) continue;
+      const hw = hwAt(s);
+      const ks = Math.min(1, (1 - Math.abs(s - s0) / len) * 2.4);
+      for (let j = 0; j < PH; j++) {
+        const d = ((j + 0.5) / PH - 0.5) * 2 * hw;
+        const kd = Math.exp(-Math.pow((d - dc) / wd, 2));
+        const k = ks * kd * depth;
+        const i = maskIndex(s, d, hw);
+        if (k > puddle[i]) puddle[i] = k;
+      }
     }
-    rows++;
+    puddleList.push({ s: s0, d: dc, len });
+  };
+  // water sitting in the ruts
+  for (let i = 0; i < 130; i++) {
+    const s0 = rng.range(st.sMin + 8, st.sMax - 8);
+    const side = rng.sign();
+    blob(s0, side * (RUT + rng.range(-0.1, 0.1)), rng.range(1.5, 7), rng.range(0.14, 0.3), rng.range(0.7, 1));
   }
-  const nc = cols.length;
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < nc - 1; c++) {
-      const a = r * nc + c, b = a + 1, d = a + nc, e = d + 1;
-      idx.push(a, d, b, b, d, e);
-    }
+  // a few wide ones across the crown, in the dips
+  for (let i = 0; i < 16; i++) {
+    const s0 = rng.range(st.sMin + 8, st.sMax - 8);
+    blob(s0, rng.range(-1.0, 1.0), rng.range(1.2, 3.5), rng.range(0.4, 0.8), rng.range(0.6, 0.9));
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x7a3a26,
-    roughness: 0.9,
-    metalness: 0,
-    map: ctx.mats.tex.noise,
-    normalMap: ctx.mats.tex.grit,
-    normalScale: new THREE.Vector2(1.4, 1.4),
-  });
-  applyWetness(mat, { amount: 0.85, darken: 0.55, gloss: 0.14 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.name = 'road';
-  ctx.scene.add(mesh);
-
-  // water at the ford
+  // the puddle the hero and wheel-macro shots look at
+  blob(558.5, -2.5, 2.3, 0.62, 1);
+  blob(561.2, -2.05, 1.5, 0.45, 1);
+  // the run-in and run-out of the ford
   const f = st.features.splash;
-  const wp = [], wi = [];
-  let n = 0;
-  for (let s = f.s - f.halfLen; s <= f.s + f.halfLen; s += 1) {
+  blob(f.s - 13, 0.4, 4, 1.2, 0.9);
+  blob(f.s + 12, -0.5, 4, 1.1, 0.9);
+
+  const data = new Uint8Array(PW * PH);
+  for (let i = 0; i < data.length; i++) data[i] = Math.round(clamp(puddle[i], 0, 1) * 255);
+  puddleTex = new THREE.DataTexture(data, PW, PH, THREE.RedFormat, THREE.UnsignedByteType);
+  puddleTex.wrapS = puddleTex.wrapT = THREE.ClampToEdgeWrapping;
+  puddleTex.magFilter = THREE.LinearFilter;
+  puddleTex.minFilter = THREE.LinearFilter;
+  puddleTex.needsUpdate = true;
+}
+
+function buildGravelTextures() {
+  const rng = makeRng(911);
+  const albedo = pixelTexture(
+    512,
+    512,
+    (u, v) => {
+      const n = tileFbm2(u * 5, v * 5, 5, 5) * 0.5 + 0.5;
+      const f = tileFbm2(u * 42, v * 42, 42, 3) * 0.5 + 0.5;
+      const g2 = tileFbm2(u * 96 + 2.7, v * 96 - 1.3, 96, 2) * 0.5 + 0.5;
+      // laterite: red-brown fines with a fine gravelly speckle
+      let r = 0.42 + n * 0.1 + f * 0.045 + g2 * 0.06;
+      let g = 0.2 + n * 0.06 + f * 0.028 + g2 * 0.04;
+      let b = 0.125 + n * 0.035 + f * 0.018 + g2 * 0.028;
+      return [r, g, b];
+    },
+    { aniso: 16 }
+  );
+  // loose stones drawn on top
+  const c = albedo.image.getContext('2d');
+  for (let i = 0; i < 1500; i++) {
+    const x = rng.next() * 512, y = rng.next() * 512;
+    const rr = 1.2 + rng.next() * rng.next() * 7;
+    const tone = 0.42 + rng.next() * 0.5;
+    c.fillStyle = `rgb(${(168 * tone) | 0},${(140 * tone) | 0},${(122 * tone) | 0})`;
+    const rot = rng.next() * 3.14, sq = 0.55 + rng.next() * 0.45;
+    for (const [ox, oy] of [[0, 0], [512, 0], [-512, 0], [0, 512], [0, -512]]) {
+      c.beginPath();
+      c.ellipse(x + ox, y + oy, rr, rr * sq, rot, 0, 6.2832);
+      c.fill();
+    }
+  }
+  albedo.needsUpdate = true;
+  const normal = normalFromHeight(
+    512,
+    (u, v) => tileFbm2(u * 30, v * 30, 30, 4) * 0.5 + 0.5 + tileFbm2(u * 90, v * 90, 90, 2) * 0.3,
+    1.9,
+    { aniso: 16 }
+  );
+  return { albedo, normal };
+}
+
+function makeRoadMaterial(ctx) {
+  const tex = buildGravelTextures();
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex.albedo,
+    normalMap: tex.normal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.93,
+    metalness: 0,
+  });
+  applyWetness(mat, { amount: 0.5, darken: 0.76, gloss: 0.16 });
+  const refl = ctx.reflection;
+  patchMaterial(mat, 'road-surface', (shader) => {
+    shader.uniforms.tPuddle = { value: puddleTex };
+    shader.uniforms.tRefl = { value: refl.texture };
+    shader.uniforms.uReflMatrix = { value: refl.matrix };
+    shader.uniforms.uReflStrength = refl.strength;
+    shader.uniforms.uReflPlaneY = { value: 0 };
+    shader.uniforms.uRoadTime = { value: 0 };
+    shader.uniforms.uRipple = { value: ctx.mats.tex.noiseFine };
+    mat.userData.uniforms = shader.uniforms;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec3 aRoad; // s normalised, d normalised, rut amount
+uniform mat4 uReflMatrix;
+varying vec3 vRoad;
+varying vec4 vReflCoord;`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+{
+  vRoad = aRoad;
+  vReflCoord = uReflMatrix * (modelMatrix * vec4(transformed, 1.0));
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D tPuddle;
+uniform sampler2D tRefl;
+uniform sampler2D uRipple;
+uniform float uReflStrength;
+uniform float uReflPlaneY;
+uniform float uRoadTime;
+varying vec3 vRoad;
+varying vec4 vReflCoord;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+float pWater = 0.0;
+{
+  // ruts: darker, wetter, smoother
+  diffuseColor.rgb *= mix(1.0, 0.5, vRoad.z);
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, vRoad.z);
+  float pMask = texture2D(tPuddle, vRoad.xy).r;
+  float pN = texture2D(uRipple, vWetWorldPos.xz * 0.31).r;
+  pWater = smoothstep(0.5, 0.62, pMask + (pN - 0.5) * 0.2);
+  // a damp halo around standing water
+  float pDamp = smoothstep(0.1, 0.5, pMask + (pN - 0.5) * 0.24);
+  diffuseColor.rgb *= mix(1.0, 0.6, pDamp);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016, 0.02, 0.024), pWater * 0.93);
+  roughnessFactor = mix(roughnessFactor, 0.035, pWater);
+}`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // rain ripples on the standing water
+  vec2 rUv = vWetWorldPos.xz * 1.9;
+  float ra = texture2D(uRipple, rUv + vec2(uRoadTime * 0.13, uRoadTime * 0.07)).r - 0.5;
+  float rb = texture2D(uRipple, rUv * 1.37 - vec2(uRoadTime * 0.09, uRoadTime * 0.11)).r - 0.5;
+  vec3 rip = (viewMatrix * vec4(ra * 0.16, 0.0, rb * 0.16, 0.0)).xyz;
+  normal = normalize(mix(normal, normalize(nonPerturbedNormal + rip), pWater));
+}`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+  float reflK = uReflStrength * pWater * (1.0 - smoothstep(0.0, 0.45, abs(vWetWorldPos.y - uReflPlaneY)));
+  if (reflK > 0.001) {
+    vec4 rUv = vReflCoord;
+    rUv.xy += (normal.xy - nonPerturbedNormal.xy) * 2.2 * rUv.w;
+    vec3 refl = texture2DProj(tRefl, rUv).rgb;
+    float fres = 0.05 + 0.9 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
+    outgoingLight += refl * fres * reflK * 0.85;
+  }
+}
+#include <opaque_fragment>`
+      );
+  });
+  return mat;
+}
+
+function buildRibbon(ctx) {
+  const group = new THREE.Group();
+  group.name = 'road';
+  const chunk = 160;
+  let rows = [];
+  const flush = () => {
+    if (rows.length < 2) return;
+    const nr = rows.length, nc = COLS.length + OUTER.length;
+    const pos = new Float32Array(nr * nc * 3);
+    const uv = new Float32Array(nr * nc * 2);
+    const road = new Float32Array(nr * nc * 3);
+    for (let r = 0; r < nr; r++) {
+      for (let c = 0; c < nc; c++) {
+        const v = rows[r][c];
+        const i = r * nc + c;
+        pos[i * 3] = v.x;
+        pos[i * 3 + 1] = v.y;
+        pos[i * 3 + 2] = v.z;
+        uv[i * 2] = v.u;
+        uv[i * 2 + 1] = v.v;
+        road[i * 3] = v.sn;
+        road[i * 3 + 1] = v.dn;
+        road[i * 3 + 2] = v.rut;
+      }
+    }
+    const idx = new Uint32Array((nr - 1) * (nc - 1) * 6);
+    let k = 0;
+    for (let r = 0; r < nr - 1; r++) {
+      for (let c = 0; c < nc - 1; c++) {
+        const a = r * nc + c, b = a + 1, d = a + nc, e = d + 1;
+        idx[k++] = a;
+        idx[k++] = b;
+        idx[k++] = d;
+        idx[k++] = b;
+        idx[k++] = e;
+        idx[k++] = d;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('aRoad', new THREE.BufferAttribute(road, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, roadMat);
+    m.receiveShadow = true;
+    group.add(m);
+    rows = [];
+  };
+  let next = st.sMin + chunk;
+  for (let s = st.sMin; s <= st.sMax + ROW; s += ROW) {
     st.sample(s, p);
-    for (const d of [-p.halfWidth - 1.5, p.halfWidth + 1.5]) wp.push(p.x + p.rx * d, st.roadY(s, d) + 0.06, p.z + p.rz * d);
+    const hw = p.halfWidth;
+    const row = [];
+    const all = COLS.concat(OUTER);
+    for (let c = 0; c < all.length; c++) {
+      const k = all[c];
+      const outer = c >= COLS.length;
+      const d = outer ? Math.sign(k) * (hw + (Math.abs(k) - 1) * 2.2) : k * (hw / 2.8) * (Math.abs(k) > 0.95 ? 1 : 1);
+      const x = p.x + p.rx * d, z = p.z + p.rz * d;
+      let y = st.roadY(s, d) + 0.02;
+      // ruts sit lower, the crown a touch higher
+      const rut = Math.exp(-Math.pow((Math.abs(d) - RUT) / 0.28, 2));
+      y -= rut * 0.045;
+      y += (1 - Math.min(1, Math.abs(d) / 1.2)) * 0.02;
+      if (outer) {
+        // a gentle shoulder, then a skirt that dives into the verge
+        const deep = Math.abs(k) > 1.5;
+        y -= deep ? 0.75 : 0.1 + 0.05 * fbm2(x * 0.7, z * 0.7, 2);
+      } else {
+        y += fbm2(x * 1.3, z * 1.3, 2) * 0.012;
+      }
+      row.push({
+        x, y, z,
+        u: d / 3.2,
+        v: s / 3.2,
+        sn: clamp((s - st.sMin) / (st.sMax - st.sMin), 0, 1),
+        dn: clamp(d / (2 * hw) + 0.5, 0, 1),
+        rut: outer ? 0 : rut,
+      });
+    }
+    rows.push(row);
+    if (s >= next) {
+      flush();
+      next += chunk;
+    }
+  }
+  flush();
+  return group;
+}
+
+function buildStones(ctx, rng) {
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) {
+    const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+    const k = 0.75 + 0.5 * Math.abs(fbm2(x * 2.1 + 3, z * 2.1 + y * 1.7, 2));
+    pa.setXYZ(i, x * k, y * k * 0.62, z * k);
+  }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x6f5a4c, roughness: 0.9, metalness: 0 });
+  applyWetness(mat, { amount: 0.7, darken: 0.6, gloss: 0.2 });
+  const spots = [];
+  for (let i = 0; i < 1500; i++) {
+    const s = rng.range(st.sMin + 4, st.sMax - 4);
+    st.sample(s, p);
+    const edge = rng.chance(0.72);
+    const side = rng.sign();
+    const d = edge ? side * (p.halfWidth - 0.5 + rng.next() * 1.9) : rng.range(-p.halfWidth + 0.3, p.halfWidth - 0.3);
+    const x = p.x + p.rx * d, z = p.z + p.rz * d;
+    const size = edge ? 0.025 + rng.next() * rng.next() * 0.085 : 0.015 + rng.next() * rng.next() * 0.04;
+    spots.push([x, ctx.heightAt(x, z) + size * 0.2, z, size, rng.next() * 6.28]);
+  }
+  // the stone lining of the ford
+  const f = st.features.splash;
+  for (let s = f.s - f.halfLen - 2; s <= f.s + f.halfLen + 2; s += 0.55) {
+    st.sample(s, p);
+    for (const side of [-1, 1]) {
+      const d = side * (p.halfWidth + 0.2 + rng.next() * 0.9);
+      const x = p.x + p.rx * d, z = p.z + p.rz * d;
+      spots.push([x, ctx.heightAt(x, z) + 0.06, z, 0.11 + rng.next() * 0.15, rng.next() * 6.28]);
+    }
+  }
+  stones = new THREE.InstancedMesh(geo, mat, spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+  const e = new THREE.Euler();
+  spots.forEach((t, i) => {
+    ps.set(t[0], t[1], t[2]);
+    e.set(t[4] * 0.3, t[4], t[4] * 0.7);
+    q.setFromEuler(e);
+    sc.set(t[3], t[3] * (0.7 + (i % 5) * 0.08), t[3]);
+    m.compose(ps, q, sc);
+    stones.setMatrixAt(i, m);
+  });
+  stones.castShadow = true;
+  stones.receiveShadow = true;
+  stones.name = 'road-stones';
+  return stones;
+}
+
+function buildFord(ctx) {
+  const f = st.features.splash;
+  const pos = [], idx = [];
+  let n = 0;
+  for (let s = f.s - f.halfLen - 1.5; s <= f.s + f.halfLen + 1.5; s += 0.75) {
+    st.sample(s, p);
+    for (const d of [-p.halfWidth - 1.2, p.halfWidth + 1.2]) {
+      const y = st.roadY(s, d) + 0.085;
+      pos.push(p.x + p.rx * d, y, p.z + p.rz * d);
+    }
     n++;
   }
   for (let r = 0; r < n - 1; r++) {
     const a = r * 2;
-    wi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   }
-  const wg = new THREE.BufferGeometry();
-  wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
-  wg.setIndex(wi);
-  wg.computeVertexNormals();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const flow = normalFromHeight(256, (u, v) => tileFbm2(u * 8, v * 8, 8, 3) * 0.5 + 0.5, 2.2, { repeat: [3, 3] });
   waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x10161a,
-    roughness: 0.05,
+    color: 0x141b1c,
+    roughness: 0.09,
     metalness: 0,
     transparent: true,
     opacity: 0.86,
-    normalMap: ctx.mats.tex.grit,
-    normalScale: new THREE.Vector2(0.15, 0.15),
+    normalMap: flow,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    envMapIntensity: 0.55,
   });
-  applyPlanarReflection(waterMat, ctx, { strength: 1, falloff: 0.5 });
-  water = new THREE.Mesh(wg, waterMat);
-  water.layers.set(LAYER_NO_REFLECT);
-  water.renderOrder = 2;
-  ctx.scene.add(water);
+  const refl = ctx.reflection;
+  patchMaterial(waterMat, 'ford', (shader) => {
+    shader.uniforms.tRefl = { value: refl.texture };
+    shader.uniforms.uReflMatrix = { value: refl.matrix };
+    shader.uniforms.uReflStrength = refl.strength;
+    shader.uniforms.uReflPlaneY = { value: 0 };
+    shader.uniforms.uFordTime = { value: 0 };
+    waterMat.userData.uniforms = shader.uniforms;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform mat4 uReflMatrix;\nvarying vec4 vReflCoord;\nvarying float vWorldY;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+{
+  vec4 fwp = modelMatrix * vec4(transformed, 1.0);
+  vWorldY = fwp.y;
+  vReflCoord = uReflMatrix * fwp;
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;\nuniform float uReflStrength;\nuniform float uReflPlaneY;\nuniform float uFordTime;\nvarying vec4 vReflCoord;\nvarying float vWorldY;')
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+  float rk = uReflStrength * (1.0 - smoothstep(0.0, 0.6, abs(vWorldY - uReflPlaneY)));
+  vec3 refl = texture2DProj(tRefl, vReflCoord).rgb;
+  float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
+  outgoingLight += refl * fres * rk * 0.55;
+}
+#include <opaque_fragment>`
+      );
+  });
+  const mesh = new THREE.Mesh(geo, waterMat);
+  mesh.layers.set(LAYER_NO_REFLECT);
+  mesh.renderOrder = 3;
+  mesh.name = 'ford';
+  mesh.userData.flow = flow;
+  return mesh;
+}
 
-  ctx.road = { mesh, water };
-  ctx.events.on('resize', () => {});
+// --- spray -----------------------------------------------------------------
+const MAXP = 900;
+function buildSpray(ctx) {
+  sprayData = {
+    pos: new Float32Array(MAXP * 3),
+    vel: new Float32Array(MAXP * 3),
+    life: new Float32Array(MAXP),
+    max: new Float32Array(MAXP),
+    size: new Float32Array(MAXP),
+    next: 0,
+    count: 0,
+  };
+  const quad = new THREE.PlaneGeometry(1, 1);
+  sprayGeo = new THREE.InstancedBufferGeometry();
+  sprayGeo.index = quad.index;
+  sprayGeo.attributes.position = quad.attributes.position;
+  sprayGeo.attributes.uv = quad.attributes.uv;
+  sprayGeo.setAttribute('aPos', new THREE.InstancedBufferAttribute(sprayData.pos, 3));
+  sprayGeo.setAttribute('aLife', new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 2), 2));
+  sprayGeo.instanceCount = 0;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTex: { value: blobTexture(64, 1.6, { srgb: false }) }, uLight: { value: new THREE.Color(0.5, 0.55, 0.6) } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aPos;
+      attribute vec2 aLife; // age 0..1, size
+      varying vec2 vUv;
+      varying float vA;
+      void main() {
+        vUv = uv;
+        vA = (1.0 - aLife.x) * smoothstep(0.0, 0.12, aLife.x);
+        vec4 mv = viewMatrix * vec4(aPos, 1.0);
+        mv.xy += position.xy * aLife.y * (0.6 + aLife.x * 1.6);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uTex;
+      uniform vec3 uLight;
+      varying vec2 vUv;
+      varying float vA;
+      void main() {
+        float a = texture2D(uTex, vUv).a * vA;
+        gl_FragColor = vec4(uLight, a * 0.3);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  spray = new THREE.Mesh(sprayGeo, mat);
+  spray.frustumCulled = false;
+  spray.layers.set(LAYER_NO_REFLECT);
+  spray.renderOrder = 12;
+  spray.name = 'spray';
+  return spray;
+}
+
+function spawn(x, y, z, vx, vy, vz, life, size) {
+  const d = sprayData;
+  const i = d.next;
+  d.next = (d.next + 1) % MAXP;
+  d.pos[i * 3] = x;
+  d.pos[i * 3 + 1] = y;
+  d.pos[i * 3 + 2] = z;
+  d.vel[i * 3] = vx;
+  d.vel[i * 3 + 1] = vy;
+  d.vel[i * 3 + 2] = vz;
+  d.life[i] = life;
+  d.max[i] = life;
+  d.size[i] = size;
+}
+
+const rand = makeRng(4242);
+function updateSpray(dt, ctx) {
+  const d = sprayData;
+  if (dt > 0) {
+    const car = ctx.car;
+    const fwd = S.fwd || (S.fwd = new THREE.Vector3());
+    const right = S.right || (S.right = new THREE.Vector3());
+    fwd.set(0, 0, -1).applyQuaternion(car.quat);
+    right.set(1, 0, 0).applyQuaternion(car.quat);
+    for (let i = 0; i < 4; i++) {
+      const w = car.wheels[i];
+      if (!w.onGround) continue;
+      const sp = Math.abs(car.speed);
+      const inWater = w.inWater;
+      const rate = inWater ? 240 : sp > 9 ? Math.min(70, (sp - 9) * 2.4) * (0.4 + w.slip) : 0;
+      const n = rate * dt;
+      let count = Math.floor(n) + (rand.next() < n % 1 ? 1 : 0);
+      while (count-- > 0) {
+        const side = w.side;
+        const bx = w.contact.x + right.x * side * 0.12 * rand.range(-1, 1);
+        const bz = w.contact.z + right.z * side * 0.12 * rand.range(-1, 1);
+        const k = inWater ? 1 : 0.35;
+        spawn(
+          bx, w.contact.y + 0.05, bz,
+          car.vel.x * 0.35 + right.x * side * rand.range(0.5, 3.2) * k + fwd.x * rand.range(-1, 1) * k,
+          rand.range(1.2, 4.6) * (inWater ? 1.5 : 0.6),
+          car.vel.z * 0.35 + right.z * side * rand.range(0.5, 3.2) * k + fwd.z * rand.range(-1, 1) * k,
+          rand.range(0.5, 1.1) * (inWater ? 1.3 : 1),
+          inWater ? rand.range(0.16, 0.42) : rand.range(0.08, 0.2)
+        );
+      }
+    }
+    for (let i = 0; i < MAXP; i++) {
+      if (d.life[i] <= 0) continue;
+      d.life[i] -= dt;
+      d.vel[i * 3 + 1] -= 9.0 * dt;
+      const drag = 1 - 1.6 * dt;
+      d.vel[i * 3] *= drag;
+      d.vel[i * 3 + 2] *= drag;
+      d.pos[i * 3] += d.vel[i * 3] * dt;
+      d.pos[i * 3 + 1] += d.vel[i * 3 + 1] * dt;
+      d.pos[i * 3 + 2] += d.vel[i * 3 + 2] * dt;
+    }
+  }
+  // upload
+  const lifeAttr = sprayGeo.attributes.aLife;
+  let n = 0;
+  for (let i = 0; i < MAXP; i++) {
+    if (d.life[i] <= 0) continue;
+    const o = n * 2;
+    lifeAttr.array[o] = 1 - d.life[i] / d.max[i];
+    lifeAttr.array[o + 1] = d.size[i];
+    // compact the positions we draw
+    if (n !== i) {
+      d.pos[n * 3] = d.pos[i * 3];
+      d.pos[n * 3 + 1] = d.pos[i * 3 + 1];
+      d.pos[n * 3 + 2] = d.pos[i * 3 + 2];
+    }
+    n++;
+  }
+  sprayGeo.instanceCount = n;
+  sprayGeo.attributes.aPos.needsUpdate = true;
+  lifeAttr.needsUpdate = true;
+}
+
+export function build(ctx) {
+  st = ctx.stage;
+  const rng = makeRng(20261102);
+  buildPuddles(rng);
+  roadMat = makeRoadMaterial(ctx);
+  const ribbon = buildRibbon(ctx);
+  ctx.scene.add(ribbon);
+  ctx.scene.add(buildStones(ctx, rng));
+  const ford = buildFord(ctx);
+  ctx.scene.add(ford);
+  ctx.scene.add(buildSpray(ctx));
+
+  // physics: standing water is a surface type of its own
+  const base = ctx.surfaceAt;
+  ctx.surfaceAt = (x, z, out = {}) => {
+    base(x, z, out);
+    if (out.type === 'road' && puddleAt(out.s, out.d) > 0.5) out.type = 'puddle';
+    return out;
+  };
+  ctx.road = { ribbon, ford, stones, spray, puddleAt, splashCamSide: 5.5, material: roadMat };
+  ctx.events.on('viewChange', () => {
+    sprayData.life.fill(0);
+  });
 }
 
 export function update(dt, ctx) {
+  const t = ctx.clock.t;
+  if (roadMat.userData.uniforms) roadMat.userData.uniforms.uRoadTime.value = t;
+  if (waterMat && waterMat.userData.uniforms) waterMat.userData.uniforms.uFordTime.value = t;
+  if (ctx.road && ctx.road.ford.userData.flow) {
+    const f = ctx.road.ford.userData.flow;
+    f.offset.set(t * 0.035, t * 0.11);
+  }
+  // mirror plane: the water nearest the camera focus, else the road under the car
   const car = ctx.car.pos;
-  ctx.reflection.planeY = ctx.heightAt(car.x, car.z) + 0.02;
-  if (waterMat.userData.reflPlaneY) waterMat.userData.reflPlaneY.value = ctx.reflection.planeY;
+  ctx.stage.nearest(car.x, car.z, p);
+  let planeY = ctx.heightAt(car.x, car.z) + 0.02;
+  let best = 1e9;
+  for (const pd of puddleList) {
+    const ds = Math.abs(pd.s - p.s);
+    if (ds < 45 && ds < best) {
+      best = ds;
+      planeY = st.roadY(pd.s, pd.d) + 0.02;
+    }
+  }
+  if (Math.abs(ctx.stage.features.splash.s - p.s) < 30) planeY = st.roadY(ctx.stage.features.splash.s, 0) + 0.08;
+  ctx.reflection.planeY = planeY;
+  if (roadMat.userData.uniforms) roadMat.userData.uniforms.uReflPlaneY.value = planeY;
+  if (waterMat && waterMat.userData.uniforms) waterMat.userData.uniforms.uReflPlaneY.value = planeY;
+  updateSpray(dt, ctx);
 }

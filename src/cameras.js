@@ -16,6 +16,8 @@ const look = new THREE.Vector3();
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 const carUp = new THREE.Vector3(0, 1, 0);
+const hv = new THREE.Vector3();
+const hd = new THREE.Vector3();
 const worldUp = new THREE.Vector3(0, 1, 0);
 let chasePos = new THREE.Vector3();
 let chaseLook = new THREE.Vector3();
@@ -79,20 +81,20 @@ export function update(dt, ctx) {
   if (mode === 'chase') {
     // Follow the car's heading with a little lag, so the car rotates in frame
     // through corners instead of the camera being bolted to its tail.
-    V.set(b.fwd.x, 0, b.fwd.z);
-    if (V.lengthSq() < 1e-6) V.set(0, 0, -1);
-    V.normalize();
-    const wantH = Math.atan2(V.z, V.x);
+    hv.set(b.fwd.x, 0, b.fwd.z);
+    if (hv.lengthSq() < 1e-6) hv.set(0, 0, -1);
+    hv.normalize();
+    const wantH = Math.atan2(hv.z, hv.x);
     if (!chaseInit) chaseHeading = wantH;
     let dh = wantH - chaseHeading;
     while (dh > Math.PI) dh -= Math.PI * 2;
     while (dh < -Math.PI) dh += Math.PI * 2;
     chaseHeading += dh * (1 - Math.exp(-dt * 4.2));
-    V2.set(Math.cos(chaseHeading), 0, Math.sin(chaseHeading));
+    hd.set(Math.cos(chaseHeading), 0, Math.sin(chaseHeading));
     const dist = 5.3 + speedK * 1.5;
     const height = 1.7 + speedK * 0.3;
-    pos.copy(car.pos).addScaledVector(V2, -dist).addScaledVector(worldUp, height);
-    look.copy(car.pos).addScaledVector(V2, 3.4).addScaledVector(worldUp, 0.8);
+    pos.copy(car.pos).addScaledVector(hd, -dist).addScaledVector(worldUp, height);
+    look.copy(car.pos).addScaledVector(hd, 3.4).addScaledVector(worldUp, 0.8);
     if (!chaseInit) {
       chasePos.copy(pos);
       chaseLook.copy(look);

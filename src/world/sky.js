@@ -1,55 +1,115 @@
-// Sky: procedural dome + the scene used for the PMREM environment.
-// Placeholder: gradient dome with a dusk/night switch. The sky agent replaces
-// this with cloud layers, a western glow and a moon.
+// Sky: a procedural dome with a layered rain cloud deck, a warm glow low in the
+// west at dusk and a dark overcast sky at night, plus the scene the PMREM
+// environment is built from (the same dome over a dark wet ground hemisphere),
+// so paint, glass and puddles have something real to reflect.
 
 import * as THREE from 'three';
 
-let mat, dome, envScene, envDome;
+const NOISE = /* glsl */ `
+  float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float fbm5(vec2 p) {
+    float a = 0.5, s = 0.0;
+    for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
+    return s;
+  }
+  float fbm3(vec2 p) {
+    float a = 0.5, s = 0.0;
+    for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.11 + vec2(5.3, 21.7); a *= 0.5; }
+    return s;
+  }`;
 
 const vert = /* glsl */ `
   varying vec3 vDir;
   void main() {
-    vDir = normalize(position);
+    vDir = position;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
+
 const frag = /* glsl */ `
   uniform float uNight;
+  uniform float uTime;
+  uniform float uEnv;
   uniform vec3 uSunDir;
+  uniform vec3 uHaze;
   varying vec3 vDir;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
+  ${NOISE}
   void main() {
     vec3 d = normalize(vDir);
-    float h = clamp(d.y, -1.0, 1.0);
-    // dusk: grey-blue rain sky with a warm band low in the west
-    vec3 duskZen = vec3(0.10, 0.14, 0.19);
-    vec3 duskHor = vec3(0.30, 0.34, 0.38);
-    vec3 duskWarm = vec3(0.95, 0.52, 0.28);
-    vec3 nightZen = vec3(0.008, 0.012, 0.02);
-    vec3 nightHor = vec3(0.03, 0.04, 0.06);
-    float sun = pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0), 3.0);
-    vec3 dusk = mix(duskHor, duskZen, smoothstep(0.0, 0.6, h));
-    dusk += duskWarm * sun * smoothstep(0.35, -0.05, h) * 0.55;
-    vec3 night = mix(nightHor, nightZen, smoothstep(0.0, 0.6, h));
-    vec3 col = mix(dusk, night, uNight);
-    // cloud deck
-    vec2 uv = d.xz / max(0.08, abs(d.y) + 0.12) * 1.4;
-    float c = noise(uv) * 0.55 + noise(uv * 2.7 + 4.0) * 0.3 + noise(uv * 6.1) * 0.15;
-    col *= mix(1.0, 0.55 + 0.75 * c, smoothstep(-0.05, 0.3, h));
-    // below the horizon: dark wet ground so reflections do not glow
-    col = mix(col, vec3(0.02, 0.025, 0.03) * (1.0 - 0.6 * uNight), smoothstep(0.02, -0.12, h));
+    float h = d.y;
+    float hc = clamp(h, 0.0, 1.0);
+    vec2 dH = normalize(d.xz + vec2(1e-5, 0.0));
+    vec2 sH = normalize(uSunDir.xz);
+    float az = dot(dH, sH);
+    // a broad warm arc along the western horizon with a brighter core
+    float lobe = pow(max(0.5 + 0.5 * az, 0.0), 2.5);
+    float core = pow(max(az, 0.0), 10.0);
+
+    // --- clear-air gradient under the deck ---
+    vec3 zen = mix(vec3(0.070, 0.100, 0.145), vec3(0.0040, 0.0060, 0.0110), uNight);
+    vec3 mid = mix(vec3(0.150, 0.190, 0.235), vec3(0.0110, 0.0160, 0.0260), uNight);
+    vec3 hor = mix(vec3(0.250, 0.285, 0.320), vec3(0.0200, 0.0280, 0.0400), uNight);
+    vec3 col = mix(hor, mid, smoothstep(0.0, 0.26, hc));
+    col = mix(col, zen, smoothstep(0.18, 0.80, hc));
+
+    // --- cloud deck: a slow high layer and faster low scud ---
+    float t = uTime * (1.0 - uEnv);
+    vec2 uvA = d.xz / (hc + 0.15);
+    vec2 uvB = d.xz / (hc + 0.32);
+    float a = fbm5(uvA * 0.8 + vec2(t * 0.010, t * 0.004));
+    float b = fbm3(uvB * 2.2 + vec2(-t * 0.028, t * 0.012) + 7.3);
+    float dens = a * 0.68 + b * 0.32;
+    float cover = smoothstep(0.36, 0.62, dens);
+    float thick = smoothstep(0.50, 0.78, dens);
+
+    vec3 cLight = mix(vec3(0.300, 0.335, 0.370), vec3(0.0170, 0.0230, 0.0330), uNight);
+    vec3 cDark = mix(vec3(0.080, 0.095, 0.120), vec3(0.0035, 0.0050, 0.0085), uNight);
+    vec3 cloud = mix(cLight, cDark, thick);
+    // dusk: the cloud bases catch the last warm light on the sun side
+    cloud += vec3(1.0, 0.50, 0.22) * lobe * 0.30 * (1.0 - thick * 0.7) * exp(-hc * 3.5) * (1.0 - uNight);
+    // night: a moon behind the deck keeps the structure readable
+    vec3 mDir = normalize(vec3(0.62, 0.36, 0.40));
+    float mDot = max(dot(d, mDir), 0.0);
+    float moon = pow(mDot, 26.0) * 0.060 + pow(mDot, 4.0) * 0.012;
+    cloud += vec3(0.55, 0.66, 0.85) * moon * (1.0 - thick * 0.6) * uNight;
+    col += vec3(0.55, 0.66, 0.85) * moon * 0.5 * (1.0 - cover) * uNight;
+
+    float horizonFade = smoothstep(0.0, 0.10, hc);
+    col = mix(col, cloud, cover * mix(0.35, 1.0, horizonFade));
+
+    // --- warm glow in the gaps low in the west ---
+    vec3 warm = mix(vec3(1.0, 0.46, 0.19), vec3(1.0, 0.74, 0.44), core);
+    col += warm * (0.50 * lobe + 0.85 * core) * exp(-hc * 6.0) * (1.0 - 0.72 * cover) * 0.72 * (1.0 - uNight);
+
+    // --- rain haze hugging the horizon, matched to the fog colour ---
+    col = mix(col, uHaze, exp(-hc * 15.0) * 0.86);
+
+    // --- below the horizon: haze for the visible dome, dark wet ground for the
+    //     environment dome so reflections do not glow from underneath ---
+    vec3 ground = mix(vec3(0.028, 0.033, 0.038) * (1.0 - 0.6 * uNight), uHaze, 1.0 - uEnv);
+    col = mix(col, ground, smoothstep(0.015, -0.05, h));
+
+    col *= mix(1.0, 0.85, uEnv);
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-function makeDome(radius) {
+function makeDome(radius, env) {
   const m = new THREE.ShaderMaterial({
     uniforms: {
       uNight: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(-0.8, 0.08, -0.35).normalize() },
+      uTime: { value: 0 },
+      uEnv: { value: env ? 1 : 0 },
+      uSunDir: { value: new THREE.Vector3(0.76, 0.26, -0.6).normalize() },
+      uHaze: { value: new THREE.Color().setRGB(0.2, 0.23, 0.26) },
     },
     vertexShader: vert,
     fragmentShader: frag,
@@ -63,23 +123,30 @@ function makeDome(radius) {
   return mesh;
 }
 
+let dome, envScene, envDome;
+
 export function build(ctx) {
-  dome = makeDome(2200);
+  dome = makeDome(2200, false);
   ctx.scene.add(dome);
   envScene = new THREE.Scene();
-  envDome = makeDome(50);
+  envDome = makeDome(50, true);
   envScene.add(envDome);
-  mat = dome.material;
+
   ctx.sky = {
     dome,
     envScene,
     envIntensity: 1,
-    sunDir: mat.uniforms.uSunDir.value,
+    sunDir: dome.material.uniforms.uSunDir.value,
+    /** Match the horizon haze (and so the fog) to a colour; weather.js drives it. */
+    setHaze(color) {
+      dome.material.uniforms.uHaze.value.copy(color);
+      envDome.material.uniforms.uHaze.value.copy(color);
+    },
     setTime(t) {
       const n = t === 'night' ? 1 : 0;
       dome.material.uniforms.uNight.value = n;
       envDome.material.uniforms.uNight.value = n;
-      ctx.sky.envIntensity = t === 'night' ? 0.35 : 1;
+      ctx.sky.envIntensity = t === 'night' ? 1.0 : 0.9;
       ctx.environment.refresh();
     },
   };
@@ -89,4 +156,5 @@ export function build(ctx) {
 export function update(dt, ctx) {
   if (!dome) return;
   dome.position.copy(ctx.camera.position);
+  dome.material.uniforms.uTime.value = ctx.clock.t;
 }
