@@ -149,11 +149,17 @@ try {
   if (audio.state !== null) check('audio started on first input', audio.state === true, String(audio.state));
 
   // --- reset (T) puts the car back on the road ---
-  await page.evaluate(() => window.debugAPI.placeCar(700, 0, 0));
   await page.evaluate(() => {
     const c = window.__ctx;
-    c.car.pos.x += 6;
-    c.car.pos.z += 6;
+    c.car.place(700, 0, 0);
+    // drive the car off the road onto the verge, then let T put it back
+    const p = c.car.pos;
+    c.car.placeAt(p.x + 7, p.z + 7, 0.6, 0);
+  });
+  await page.waitForTimeout(200);
+  const offRoad = await page.evaluate(() => {
+    const c = window.__ctx;
+    return c.stage.nearest(c.car.pos.x, c.car.pos.z, {}).dist;
   });
   await page.keyboard.press('KeyT');
   await page.waitForTimeout(300);
@@ -162,7 +168,7 @@ try {
     const info = c.stage.nearest(c.car.pos.x, c.car.pos.z, {});
     return { d: info.d, dist: info.dist };
   });
-  check('T resets the car to the road', Math.abs(reset.d) < 0.6, `lateral ${reset.d.toFixed(2)} m`);
+  check('T resets the car to the road', offRoad > 3 && Math.abs(reset.d) < 0.6, `was ${offRoad.toFixed(1)} m off, now ${reset.d.toFixed(2)} m`);
 
   // --- pace notes ---
   const notes = await page.evaluate(() => {
