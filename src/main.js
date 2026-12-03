@@ -316,6 +316,9 @@ async function boot() {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
+    // tools/record.mjs drives advance() and render() itself, one fixed step per
+    // video frame, so the capture is smooth and reproducible
+    if (ctx.manualStep) return;
     frameTimes.push(dt);
     if (frameTimes.length > 600) frameTimes.shift();
     advance(dt);

@@ -486,6 +486,10 @@ function api() {
       ctx.game.restart();
       ctx.game.start();
     },
+    /** Hand the frame loop to the recorder: it calls ctx.advance(dt) and ctx.render(). */
+    setManualStep(on) {
+      ctx.manualStep = !!on;
+    },
     game() {
       return { state: ctx.game.state, time: ctx.game.time, splits: ctx.game.splits, best: ctx.game.best, hud: ctx.settings.hud, camera: ctx.settings.camera, timeOfDay: ctx.settings.time, lightPod: ctx.settings.lightPod, muted: ctx.settings.muted };
     },

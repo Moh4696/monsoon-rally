@@ -1085,9 +1085,11 @@ export function update(dt, ctx) {
   const braking = car.braking ? 1 : 0;
 
   // --- beams ---------------------------------------------------------------
-  const headI = on * (night ? 130 : 85);
+  // dusk: the lamps read as lit through their lenses, so the beam itself can be
+  // modest; at 85 cd the near verge blew out to white beside the start line
+  const headI = on * (night ? 130 : 45);
   for (const s of S.spots) s.intensity = headI;
-  S.podSpot.intensity = pod * (night ? 180 : 130);
+  S.podSpot.intensity = pod * (night ? 180 : 70);
   // the beams only show where the air is dark enough to see them
   if (S.beams) {
     S.beams[0].material.uniforms.uGain.value = on * (night ? 0.07 : 0.01);
