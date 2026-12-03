@@ -54,7 +54,9 @@ export function update(dt, ctx) {
     inp.brake = o.brake ?? 0;
     inp.steer = o.steer ?? 0;
     inp.handbrake = !!o.handbrake;
-    ctx.lastInputTime = ctx.clock.t;
+    // a held handbrake with nothing else is "parked", not "driving": it must
+    // not keep the photo orbit away on a hill
+    if (inp.throttle || inp.brake || inp.steer) ctx.lastInputTime = ctx.clock.t;
     return;
   }
   const want = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
@@ -68,7 +70,7 @@ export function update(dt, ctx) {
   steer += Math.max(-rate * dt, Math.min(rate * dt, d));
   inp.steer = steer;
   inp.handbrake = hb;
-  if (want !== 0 || wantSteer !== 0 || hb) {
+  if (want !== 0 || wantSteer !== 0) {
     lastActivity = ctx.clock.t;
     ctx.lastInputTime = ctx.clock.t;
   }
