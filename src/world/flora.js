@@ -206,7 +206,7 @@ function teaSprigTexture(rng) {
 
 /** One leaf filling the card: used by the real-geometry leaves near the anchor. */
 function singleLeafTexture() {
-  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.115, g: 0.215, b: 0.07 }]);
+  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.075, g: 0.14, b: 0.048 }]);
 }
 
 /** Silver oak: a pinnate spray, grey green with a paler underside. */
@@ -485,7 +485,7 @@ function teaCore(gb, shrink, shade, AS = 6) {
 /** A bush made of leaf-cluster cards lying on the hedge surface with bent normals. */
 function teaBushGeo(rng, { cards, size, coreSegs = 6 }) {
   const gb = new GeoBuilder();
-  teaCore(gb, 0.8, 0.55, coreSegs);
+  teaCore(gb, 0.8, 0.22, coreSegs);
   for (let i = 0; i < cards; i++) {
     const x = rng.range(-TEA_LEN / 2, TEA_LEN / 2);
     const a = rng.range(0.07, Math.PI - 0.07);
@@ -560,9 +560,9 @@ function teaLeafCloudGeo(rng, count) {
     const sd = cross(n, ax);
     const len = rng.range(0.045, 0.075), wid = len * rng.range(0.42, 0.55);
     const fold = wid * 0.2;
-    const shade = 0.55 + 0.6 * clamp(p[1] / TEA_HGT, 0, 1);
-    const hue = rng.range(0.62, 1.22);
-    const yel = rng.range(0.9, 1.25); // some leaves are yellowed, some deep green
+    const shade = 0.5 + 0.38 * clamp(p[1] / TEA_HGT, 0, 1);
+    const hue = rng.range(0.74, 1.1);
+    const yel = rng.range(0.9, 1.15); // some leaves are yellowed, some deep green
     const r = shade * hue * rng.range(0.85, 1.15) * yel, g = shade * hue, b = shade * hue * rng.range(0.75, 1.0);
     const nl = norm([n[0] * 0.55 + sd[0] * 0.35, n[1] * 0.55 + sd[1] * 0.35 + 0.3, n[2] * 0.55 + sd[2] * 0.35]);
     const nr = norm([n[0] * 0.55 - sd[0] * 0.35, n[1] * 0.55 - sd[1] * 0.35 + 0.3, n[2] * 0.55 - sd[2] * 0.35]);
@@ -1093,15 +1093,19 @@ export function build(ctx) {
 
   const teaMat = new THREE.MeshStandardMaterial({
     map: sprigTex, alphaTest: 0.3, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82, metalness: 0,
+    // tea is a dark green crop: at 1.5 m the sprigs were reading as bright plastic
+    color: new THREE.Color(0.56, 0.6, 0.56),
   });
-  applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.52, up: 0.6 });
+  applyWet(teaMat, { amount: 0.55, darken: 0.66, gloss: 0.62, up: 0.6 });
   leafPatch(teaMat, { transl: 0.35, sway: 0.012, key: 'tea' });
 
   const heroMat = new THREE.MeshStandardMaterial({
     map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0,
+    // tea leaves are dark: at 1.5 m the whole bush was reading as bright plastic
+    color: new THREE.Color(0.5, 0.52, 0.5),
   });
-  applyWet(heroMat, { amount: 0.45, darken: 0.74, gloss: 0.52, up: 0.5 });
-  leafPatch(heroMat, { transl: 0.3, sway: 0.012, key: 'hero' });
+  applyWet(heroMat, { amount: 0.45, darken: 0.74, gloss: 0.62, up: 0.5 });
+  leafPatch(heroMat, { transl: 0.16, sway: 0.012, key: 'hero' });
 
   const hedgeMat = new THREE.MeshStandardMaterial({
     map: hedge.map, normalMap: hedge.normal, normalScale: new THREE.Vector2(1.4, 1.4), vertexColors: true, roughness: 0.7, metalness: 0,

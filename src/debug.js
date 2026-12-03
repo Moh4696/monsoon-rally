@@ -115,7 +115,7 @@ const VIEWS = {
       const side = (c.road && c.road.splashCamSide) ?? 5.5;
       // stand well back on the downstream bank so the whole car, the pool and
       // the rooster tail are in frame
-      const cam = stagePoint(f.splash.s + 15, side + 2.5, 1.4);
+      const cam = stagePoint(f.splash.s + 11.5, side + 1.2, 1.15);
       const tgt = stagePoint(f.splash.s + 4, 0, 0.6);
       c.debugView = { pos: cam, target: tgt, fov: 42 };
     },
