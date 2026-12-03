@@ -479,42 +479,58 @@ function makeDryStone(rng) {
   const W = 512, H = 512;
   const col = makeCanvas(W, H), hgt = makeCanvas(W, H);
   const g = col.getContext('2d'), gh = hgt.getContext('2d');
-  g.fillStyle = '#15120f';
+  g.fillStyle = '#241f1a';
   g.fillRect(0, 0, W, H);
   gh.fillStyle = '#000';
   gh.fillRect(0, 0, W, H);
-  const rows = 7, rh = H / rows;
-  for (let r = 0; r < rows; r++) {
+  // irregular courses: a real wall is not seven equal rows of equal blocks
+  const heights = [0.9, 1.2, 0.75, 1.05, 1.3, 0.85, 1.1, 0.8, 1.25, 0.9, 1.0];
+  const total = heights.reduce((a, b) => a + b, 0);
+  let y0 = 0;
+  for (let r = 0; r < heights.length; r++) {
+    const rh = (heights[r] / total) * H;
     let x = -rng.range(0, 70);
-    const y0 = r * rh;
     while (x < W) {
-      const w = rng.range(48, 132), hh = rh - rng.range(5, 11);
-      const yy = y0 + rng.range(2, 6);
-      const tone = rng.range(0.34, 0.62), warm = rng.range(-0.04, 0.05);
+      const big = rng.chance(0.22);
+      const w = big ? rng.range(120, 190) : rng.range(42, 118), hh = rh - rng.range(4, 10);
+      const yy = y0 + rng.range(1, 6);
+      const tone = rng.range(0.2, 0.56), warm = rng.range(-0.05, 0.08);
       const cr = Math.round(255 * (tone + warm)), cg = Math.round(255 * tone), cb = Math.round(255 * (tone - warm * 1.3));
-      const hv = Math.round(255 * (0.5 + rng.next() * 0.45));
+      const hv = Math.round(255 * (0.45 + rng.next() * 0.5));
+      const rad = rng.range(6, 16);
       for (const ox of [0, W, -W]) {
-        rrect(g, x + ox + 2, yy, w - 4, hh, 10);
+        rrect(g, x + ox + rng.range(1, 4), yy, w - rng.range(4, 9), hh, rad);
         g.fillStyle = `rgb(${cr},${cg},${cb})`;
         g.fill();
-        rrect(gh, x + ox + 3, yy + 1, w - 6, hh - 2, 10);
+        rrect(gh, x + ox + 3, yy + 1, w - 6, hh - 2, rad);
         gh.fillStyle = `rgb(${hv},${hv},${hv})`;
         gh.fill();
       }
       x += w;
     }
+    y0 += rh;
   }
   for (let i = 0; i < 3200; i++) {
     const x = rng.next() * W, y = rng.next() * H;
     g.fillStyle = `rgba(${rng.chance(0.5) ? '255,248,235' : '12,10,8'},${0.04 + rng.next() * 0.07})`;
     g.fillRect(x, y, 2 + rng.next() * 10, 1 + rng.next() * 3);
   }
-  for (let i = 0; i < 46; i++) {
-    const x = rng.next() * W, y = rng.next() * H, r = 6 + rng.next() * 22;
-    g.fillStyle = `rgba(${60 + rng.next() * 40},${80 + rng.next() * 40},${30 + rng.next() * 20},${0.18 + rng.next() * 0.25})`;
+  for (let i = 0; i < 90; i++) {
+    const x = rng.next() * W, y = rng.next() * H, r = 6 + rng.next() * 26;
+    g.fillStyle = `rgba(${60 + rng.next() * 40},${80 + rng.next() * 40},${30 + rng.next() * 20},${0.16 + rng.next() * 0.3})`;
     g.beginPath();
     g.ellipse(x, y, r, r * (0.5 + rng.next() * 0.6), rng.next() * 3, 0, 6.2832);
     g.fill();
+  }
+  // rain streaks running down the face
+  for (let i = 0; i < 70; i++) {
+    const x = rng.next() * W, y = rng.next() * H, len = 40 + rng.next() * 150;
+    const grad = g.createLinearGradient(0, y, 0, y + len);
+    grad.addColorStop(0, 'rgba(10,9,8,0)');
+    grad.addColorStop(0.3, `rgba(10,9,8,${0.1 + rng.next() * 0.14})`);
+    grad.addColorStop(1, 'rgba(10,9,8,0)');
+    g.fillStyle = grad;
+    g.fillRect(x, y, 2 + rng.next() * 5, len);
   }
   return { map: canvasTexture(col, { aniso: 8 }), normal: normalFromCanvas(hgt, 4.5) };
 }
@@ -649,8 +665,8 @@ function mossPatch(material, ctx, key, gain) {
   float m2 = texture2D(uMossNoise, vWetWorldPos.xy * 0.83 + vWetWorldPos.z * 0.71).r;
   float mUp = smoothstep(0.15, 0.8, mN.y);
   float mBase = 1.0 - smoothstep(0.02, 0.3, vMapUv.y);
-  float mK = smoothstep(0.5, 0.72, m1 * 0.6 + m2 * 0.4 + mUp * 0.3 + mBase * 0.22 + ${gain.toFixed(3)});
-  vec3 mCol = mix(vec3(0.06, 0.11, 0.035), vec3(0.19, 0.26, 0.075), m2);
+  float mK = smoothstep(0.5, 0.72, m1 * 0.6 + m2 * 0.4 + mUp * 0.17 + mBase * 0.22 + ${gain.toFixed(3)});
+  vec3 mCol = mix(vec3(0.045, 0.08, 0.03), vec3(0.115, 0.16, 0.055), m2);
   diffuseColor.rgb = mix(diffuseColor.rgb, mCol, mK * 0.88);
 }`
       );
@@ -1056,7 +1072,7 @@ export function build(ctx) {
       const a = pts[i], b = pts[i + 1];
       const ch = chunkOf((a.s + b.s) / 2).stone;
       const ta = 1.02 + wob(a.s), tb = 1.02 + wob(b.s);
-      const ua = a.s / 2.4, ub = b.s / 2.4;
+      const ua = a.s / 1.5, ub = b.s / 1.5;
       for (const sg of [-1, 1]) {
         ch.quad(
           [a.x + a.rx * sg * WB, a.y - 0.3, a.z + a.rz * sg * WB],

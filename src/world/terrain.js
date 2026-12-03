@@ -96,9 +96,9 @@ function makeMaterial(ctx) {
       r = r * (1 - k) + (0.16 + f * 0.08) * k;
       gr = gr * (1 - k) + (0.3 + f * 0.14) * k;
       b = b * (1 - k) + (0.11 + f * 0.05) * k;
-      // leaf litter: small warm flecks
+      // leaf litter: small warm flecks, soft enough not to read as speckle
       const l = tileFbm2(u * 61 + 9.1, v * 61 + 3.3, 61, 2) * 0.5 + 0.5;
-      const lk = smoothstep(0.72, 0.82, l) * 0.5;
+      const lk = smoothstep(0.58, 0.9, l) * 0.28;
       r = r * (1 - lk) + 0.34 * lk;
       gr = gr * (1 - lk) + 0.22 * lk;
       b = b * (1 - lk) + 0.09 * lk;
@@ -143,7 +143,7 @@ uniform sampler2D uSlopeNoise;`
   float tDist = length(vViewPosition);
   float tMacro = texture2D(uSlopeNoise, vWetWorldPos.xz * 0.012).r;
   vec3 tAvg = mix(vec3(0.15, 0.175, 0.1), vec3(0.2, 0.175, 0.1), tMacro);
-  diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(16.0, 105.0, tDist) * 0.74);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(14.0, 150.0, tDist) * 0.9);
 }`
       );
   });

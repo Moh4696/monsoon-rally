@@ -110,21 +110,23 @@ function buildGravelTextures() {
       const n = tileFbm2(u * 5, v * 5, 5, 5) * 0.5 + 0.5;
       const f = tileFbm2(u * 42, v * 42, 42, 3) * 0.5 + 0.5;
       const g2 = tileFbm2(u * 96 + 2.7, v * 96 - 1.3, 96, 2) * 0.5 + 0.5;
-      // laterite: red-brown fines with a fine gravelly speckle
-      let r = 0.4 + n * 0.1 + f * 0.04 + g2 * 0.05;
-      let g = 0.205 + n * 0.06 + f * 0.026 + g2 * 0.035;
-      let b = 0.14 + n * 0.035 + f * 0.018 + g2 * 0.026;
+      // laterite: dark red-brown fines with a fine gravelly speckle. Wet fines
+      // are dark; the stones read through the normal map and the sheen, not
+      // through a black-on-red speckle
+      let r = 0.3 + n * 0.07 + f * 0.03 + g2 * 0.035;
+      let g = 0.155 + n * 0.042 + f * 0.02 + g2 * 0.026;
+      let b = 0.115 + n * 0.028 + f * 0.014 + g2 * 0.02;
       return [r, g, b];
     },
     { aniso: 16 }
   );
   // loose stones drawn on top
   const c = albedo.image.getContext('2d');
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 1000; i++) {
     const x = rng.next() * 512, y = rng.next() * 512;
     const rr = 1.2 + rng.next() * rng.next() * 7;
-    const tone = 0.42 + rng.next() * 0.5;
-    c.fillStyle = `rgb(${(168 * tone) | 0},${(140 * tone) | 0},${(122 * tone) | 0})`;
+    const tone = 0.62 + rng.next() * 0.38;
+    c.fillStyle = `rgb(${(176 * tone) | 0},${(150 * tone) | 0},${(134 * tone) | 0})`;
     const rot = rng.next() * 3.14, sq = 0.55 + rng.next() * 0.45;
     for (const [ox, oy] of [[0, 0], [512, 0], [-512, 0], [0, 512], [0, -512]]) {
       c.beginPath();
