@@ -86,18 +86,18 @@ function makeMaterial(ctx) {
     (u, v) => {
       const n = tileFbm2(u * 5, v * 5, 5, 5) * 0.5 + 0.5;
       const f = tileFbm2(u * 37, v * 37, 37, 3) * 0.5 + 0.5;
-      const g = tileFbm2(u * 9 + 4.2, v * 9 - 1.7, 9, 4) * 0.5 + 0.5;
+      const g = tileFbm2(u * 20 + 4.2, v * 20 - 1.7, 20, 4) * 0.5 + 0.5;
       // soil
       let r = 0.215 + n * 0.1 + f * 0.05;
       let gr = 0.135 + n * 0.07 + f * 0.035;
       let b = 0.09 + n * 0.04 + f * 0.028;
       // grass and moss patches: soft edges, or the ground reads as camouflage
-      const k = smoothstep(0.22, 0.72, g) * 0.55;
-      r = r * (1 - k) + (0.16 + f * 0.08) * k;
-      gr = gr * (1 - k) + (0.3 + f * 0.14) * k;
-      b = b * (1 - k) + (0.11 + f * 0.05) * k;
+      const k = smoothstep(0.25, 0.75, g) * 0.5;
+      r = r * (1 - k) + (0.15 + f * 0.07) * k;
+      gr = gr * (1 - k) + (0.23 + f * 0.11) * k;
+      b = b * (1 - k) + (0.1 + f * 0.045) * k;
       // leaf litter: small warm flecks, soft enough not to read as speckle
-      const l = tileFbm2(u * 61 + 9.1, v * 61 + 3.3, 61, 2) * 0.5 + 0.5;
+      const l = tileFbm2(u * 90 + 9.1, v * 90 + 3.3, 90, 2) * 0.5 + 0.5;
       const lk = smoothstep(0.58, 0.9, l) * 0.28;
       r = r * (1 - lk) + 0.34 * lk;
       gr = gr * (1 - lk) + 0.22 * lk;

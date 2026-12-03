@@ -206,17 +206,17 @@ function teaSprigTexture(rng) {
 
 /** One leaf filling the card: used by the real-geometry leaves near the anchor. */
 function singleLeafTexture() {
-  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.15, g: 0.28, b: 0.09 }]);
+  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.115, g: 0.215, b: 0.07 }]);
 }
 
 /** Silver oak: a pinnate spray, grey green with a paler underside. */
 function oakSprayTexture(rng) {
   const leaves = [];
   leaves.push({ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.95, wid: 0.022, r: 0.23, g: 0.2, b: 0.14 });
-  const pairs = 20;
+  const pairs = 34;
   for (let i = 0; i < pairs; i++) {
     const t = 0.05 + (i / pairs) * 0.9;
-    const len = 0.25 * (1 - 0.4 * t) * rng.range(0.85, 1.12);
+    const len = 0.18 * (1 - 0.4 * t) * rng.range(0.85, 1.12);
     for (const sg of [-1, 1]) {
       const a = Math.PI / 2 + sg * rng.range(0.85, 1.25);
       const c = tint(rng, [0.23, 0.39, 0.18], 0.2);
@@ -230,7 +230,7 @@ function oakSprayTexture(rng) {
       });
     }
   }
-  return leafTexture(256, leaves);
+  return leafTexture(512, leaves);
 }
 
 /** A fern frond. The card is 0.3 m wide and 0.6 m long, so the leaflet angles
@@ -561,8 +561,9 @@ function teaLeafCloudGeo(rng, count) {
     const len = rng.range(0.045, 0.075), wid = len * rng.range(0.42, 0.55);
     const fold = wid * 0.2;
     const shade = 0.55 + 0.6 * clamp(p[1] / TEA_HGT, 0, 1);
-    const hue = rng.range(0.78, 1.2);
-    const r = shade * hue * rng.range(0.85, 1.15), g = shade * hue, b = shade * hue * rng.range(0.8, 1.05);
+    const hue = rng.range(0.62, 1.22);
+    const yel = rng.range(0.9, 1.25); // some leaves are yellowed, some deep green
+    const r = shade * hue * rng.range(0.85, 1.15) * yel, g = shade * hue, b = shade * hue * rng.range(0.75, 1.0);
     const nl = norm([n[0] * 0.55 + sd[0] * 0.35, n[1] * 0.55 + sd[1] * 0.35 + 0.3, n[2] * 0.55 + sd[2] * 0.35]);
     const nr = norm([n[0] * 0.55 - sd[0] * 0.35, n[1] * 0.55 - sd[1] * 0.35 + 0.3, n[2] * 0.55 - sd[2] * 0.35]);
     const nb = norm([n[0] * 0.6, n[1] * 0.6 + 0.3, n[2] * 0.6]);
@@ -1099,7 +1100,7 @@ export function build(ctx) {
   const heroMat = new THREE.MeshStandardMaterial({
     map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0,
   });
-  applyWet(heroMat, { amount: 0.5, darken: 0.72, gloss: 0.4, up: 0.5 });
+  applyWet(heroMat, { amount: 0.45, darken: 0.74, gloss: 0.52, up: 0.5 });
   leafPatch(heroMat, { transl: 0.3, sway: 0.012, key: 'hero' });
 
   const hedgeMat = new THREE.MeshStandardMaterial({
