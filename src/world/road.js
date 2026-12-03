@@ -611,7 +611,7 @@ function buildSpray(ctx) {
         float age = aLife.x;
         vKind = step(0.3, aLife.y);
         vTint = aLife.z;
-        vA = (1.0 - age) * smoothstep(0.0, 0.1, age) * mix(0.85, 0.3, vKind);
+        vA = (1.0 - age) * smoothstep(0.0, 0.1, age) * mix(0.6, 0.16, vKind);
         vec4 mv = viewMatrix * vec4(aPos, 1.0);
         mv.xy += position.xy * aLife.y * mix(1.0, 0.6 + age * 1.8, vKind);
         gl_Position = projectionMatrix * mv;
@@ -672,7 +672,7 @@ function updateSpray(dt, ctx) {
       if (!w.onGround) continue;
       const sp = Math.abs(car.speed);
       const inWater = w.inWater;
-      const rate = inWater ? 900 : sp > 9 ? Math.min(90, (sp - 9) * 3) * (0.4 + w.slip) : 0;
+      const rate = inWater ? 900 : sp > 9 ? Math.min(260, (sp - 9) * 14) * (0.5 + w.slip) : 0;
       const n = rate * dt;
       let count = Math.floor(n) + (rand.next() < n % 1 ? 1 : 0);
       while (count-- > 0) {
@@ -680,14 +680,17 @@ function updateSpray(dt, ctx) {
         const bx = w.contact.x + right.x * side * 0.12 * rand.range(-1, 1);
         const bz = w.contact.z + right.z * side * 0.12 * rand.range(-1, 1);
         const k = inWater ? 1 : 0.35;
-        const sheet = rand.chance(inWater ? 0.07 : 0.05);
+        const sheet = rand.chance(inWater ? 0.07 : 0.04);
+        // off the gravel it is a fine mist of small drops; only the ford throws
+        // sheets and big beads
+        const size = sheet ? rand.range(0.5, 1.1) : inWater ? rand.range(0.05, 0.14) : rand.range(0.015, 0.05);
         spawn(
           bx, w.contact.y + 0.05, bz,
           car.vel.x * 0.35 + right.x * side * rand.range(0.5, 3.2) * k + fwd.x * rand.range(-1, 1) * k,
           rand.range(1.2, 5.2) * (inWater ? 1.6 : 0.6),
           car.vel.z * 0.35 + right.z * side * rand.range(0.5, 3.2) * k + fwd.z * rand.range(-1, 1) * k,
           rand.range(0.5, 1.1) * (inWater ? 1.3 : 1),
-          sheet ? rand.range(0.6, 1.3) : inWater ? rand.range(0.05, 0.14) : rand.range(0.03, 0.09),
+          size,
           inWater ? 0 : 0.85
         );
       }

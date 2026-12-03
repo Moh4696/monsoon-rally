@@ -92,10 +92,12 @@ export function update(dt, ctx) {
     while (dh < -Math.PI) dh += Math.PI * 2;
     chaseHeading += dh * (1 - Math.exp(-dt * 4.2));
     hd.set(Math.cos(chaseHeading), 0, Math.sin(chaseHeading));
-    const dist = 5.3 + speedK * 1.5;
-    const height = 1.7 + speedK * 0.3;
+    // close and low, the way a rally game frames the car: a distant high camera
+    // makes the same scene read as a tech demo
+    const dist = 4.5 + speedK * 1.2;
+    const height = 1.5 + speedK * 0.25;
     pos.copy(car.pos).addScaledVector(hd, -dist).addScaledVector(worldUp, height);
-    look.copy(car.pos).addScaledVector(hd, 3.4).addScaledVector(worldUp, 0.8);
+    look.copy(car.pos).addScaledVector(hd, 2.8).addScaledVector(worldUp, 0.75);
     if (!chaseInit) {
       chasePos.copy(pos);
       chaseLook.copy(look);
@@ -111,7 +113,7 @@ export function update(dt, ctx) {
     c.position.copy(chasePos);
     c.up.set(0, 1, 0);
     c.lookAt(chaseLook);
-    c.fov = 50 + speedK * 12;
+    c.fov = 52 + speedK * 12;
   } else if (mode === 'photo') {
     orbitAngle += dt * 0.11;
     pos.copy(car.pos).addScaledVector(b.fwd, Math.cos(orbitAngle) * 5.6).addScaledVector(b.right, Math.sin(orbitAngle) * 5.6);
