@@ -109,13 +109,15 @@ const VIEWS = {
     setup(c) {
       setTime('dusk');
       const f = c.stage.features;
-      c.car.place(f.splash.s - 15, 0, 78);
+      c.car.place(f.splash.s - 18, 0, 78);
       c.car.odo = 1100;
       c.inputOverride = { throttle: 0.7, brake: 0, steer: 0, handbrake: false };
       const side = (c.road && c.road.splashCamSide) ?? 5.5;
-      const cam = stagePoint(f.splash.s + 9, side, 1.0);
-      const tgt = stagePoint(f.splash.s + 4, 0, 0.7);
-      c.debugView = { pos: cam, target: tgt, fov: 40 };
+      // stand well back on the downstream bank so the whole car, the pool and
+      // the rooster tail are in frame
+      const cam = stagePoint(f.splash.s + 15, side + 2.5, 1.4);
+      const tgt = stagePoint(f.splash.s + 4, 0, 0.6);
+      c.debugView = { pos: cam, target: tgt, fov: 42 };
     },
   },
   hairpin_wide: {
@@ -163,7 +165,7 @@ const VIEWS = {
       c.inputOverride = { throttle: 0.4, brake: 0, steer: 0, handbrake: false };
     },
     after(c) {
-      c.debugView = relView([-2.6, 0.95, -5.4], [0, 0.7, 0.4], 42);
+      c.debugView = relView([-4.2, 0.9, -9.6], [0, 0.5, 0.5], 40);
     },
   },
 };

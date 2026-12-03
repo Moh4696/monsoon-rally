@@ -443,7 +443,7 @@ vec3 dropCell(vec2 p, float cell, float seed, float gate, float density) {
   float P = 2.4 + 5.0 * rHash(id * 1.7 + seed + 11.0);
   float life = fract(uTime / P + rHash(id * 2.3 + seed + 23.0));
   float grow = smoothstep(0.0, 0.22, life) * (1.0 - smoothstep(0.82, 1.0, life));
-  float R = (0.2 + 0.24 * h) * grow * gate;
+  float R = (0.16 + 0.2 * h) * grow * gate;
   vec2 c = (vec2(rHash(id + seed + 3.1), rHash(id + seed + 7.7)) - 0.5) * 0.36;
   vec2 d = f - c;
   float m = smoothstep(R, R * 0.5, length(d)) * step(0.03, R);
@@ -485,7 +485,7 @@ float rainMask = 0.0;
 {
   if (uWipe.w > 0.5) rainSince = min(wipeSince(vScr, uWipA), wipeSince(vScr, uWipB));
   float gate = smoothstep(0.5, 1.65, rainSince) * uRain;
-  vec3 d1 = dropCell(vScr, 0.023, 1.0, gate, 0.42);
+  vec3 d1 = dropCell(vScr, 0.023, 1.0, gate, 0.3);
   vec3 d2 = dropCell(vScr + 3.7, 0.013, 2.0, gate, 0.4);
   vec3 d3 = dropCell(vScr + 1.9, 0.0075, 4.0, gate, 0.3);
   vec3 d4 = dropRun(vScr, vec2(0.036, 0.16), 3.0, gate);
@@ -498,9 +498,11 @@ const RAIN_OUT = /* glsl */ `
 {
   float rim = clamp(length(rainSlope), 0.0, 1.0);
   // water: a clear body that darkens what is behind it, and a bright refracted edge
-  diffuseColor.rgb = mix(vec3(0.015, 0.02, 0.025), vec3(0.3, 0.34, 0.37), rim * rim);
-  diffuseColor.a = clamp(rainMask * (0.3 + 0.6 * rim), 0.0, 1.0);
-  outgoingLight += vec3(0.5, 0.56, 0.62) * rim * rim * rainMask * 0.1 * uSky;
+  // a bead of water is clear in the middle with a bright refracted edge; a
+  // dark body turns the glass into a leopard skin
+  diffuseColor.rgb = mix(vec3(0.07, 0.085, 0.1), vec3(0.55, 0.62, 0.68), rim * rim);
+  diffuseColor.a = clamp(rainMask * (0.1 + 0.8 * rim), 0.0, 1.0);
+  outgoingLight += vec3(0.5, 0.56, 0.62) * rim * rim * rainMask * 0.32 * uSky;
 }
 `;
 
@@ -996,11 +998,70 @@ export function build(ctx) {
     s.castShadow = false;
   }
 
+  // --- beams through the rain ------------------------------------------------
+  // Two soft additive cones, one per lamp group. The rim term (normal against
+  // view) fades the silhouette so the cone reads as lit air rather than a solid,
+  // and the length term fades it out with distance from the lamp.
+  const beamMat = (color) =>
+    new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uGain: { value: 0 } },
+      vertexShader: /* glsl */ `
+        varying float vT;
+        varying vec3 vN;
+        varying vec3 vView;
+        void main() {
+          vT = uv.y;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalMatrix * normal;
+          vView = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uGain;
+        varying float vT;
+        varying vec3 vN;
+        varying vec3 vView;
+        void main() {
+          float rim = pow(abs(dot(normalize(vN), normalize(vView))), 1.7);
+          float along = pow(vT, 1.9);
+          // do not flood the frame when the camera sits inside the cone
+          float nearFade = smoothstep(1.5, 7.0, length(vView));
+          float a = min(rim * along * nearFade * uGain, 0.1);
+          gl_FragColor = vec4(uColor * a, a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+  const beamGeo = (radius, length) => {
+    const g = new THREE.ConeGeometry(radius, length, 28, 1, true);
+    g.translate(0, -length / 2, 0); // apex at the lamp
+    g.rotateX(Math.PI / 2); // opening along -Z, the car's forward
+    return g;
+  };
+  const beams = [];
+  const addBeam = (x, y, z, radius, length, tilt, color) => {
+    const m = new THREE.Mesh(beamGeo(radius, length), beamMat(color));
+    m.position.set(x, y, z);
+    m.rotation.x = -tilt;
+    m.layers.set(LAYER_NO_REFLECT);
+    m.renderOrder = 14;
+    m.name = 'beam';
+    group.add(m);
+    beams.push(m);
+    return m;
+  };
+  addBeam(0, hl.y, hl.z - 0.12, 2.5, 20, 0.045, 0xdfe8ff);
+  addBeam(lp.x, lp.y, lp.z - 0.2, 2.1, 26, 0.03, 0xd6e4ff);
+
   ctx.car.root.add(group);
   ctx.car.lights = group;
   ctx.lights = { group, headSpots: spots, podSpot };
 
-  S = { group, lamps, glass, wipers, spots, podSpot, night: ctx.settings.time === 'night' };
+  S = { group, lamps, glass, wipers, spots, podSpot, beams, night: ctx.settings.time === 'night' };
   const onTime = (t) => {
     S.night = t === 'night';
     // only two shadow casters, and only at night
@@ -1024,16 +1085,23 @@ export function update(dt, ctx) {
   const braking = car.braking ? 1 : 0;
 
   // --- beams ---------------------------------------------------------------
-  const headI = on * (night ? 340 : 85);
+  const headI = on * (night ? 130 : 85);
   for (const s of S.spots) s.intensity = headI;
-  S.podSpot.intensity = pod * (night ? 480 : 130);
+  S.podSpot.intensity = pod * (night ? 180 : 130);
+  // the beams only show where the air is dark enough to see them
+  if (S.beams) {
+    S.beams[0].material.uniforms.uGain.value = on * (night ? 0.07 : 0.01);
+    S.beams[1].material.uniforms.uGain.value = pod * (night ? 0.09 : 0.012);
+    S.beams[0].visible = S.beams[1].visible = on > 0.01 || pod > 0.01;
+  }
 
   // --- lamp glow: the reflector and the bulb carry it, the lens only hazes ---
   const glow = (mats, k) => {
-    // dusk: the lamps read as lit without blooming; night: they are the key light
-    mats.reflector.emissiveIntensity = k * (night ? 1.25 : 0.5);
-    mats.bulb.emissiveIntensity = k * (night ? 6.5 : 1.3);
-    mats.lens.emissiveIntensity = k * (night ? 0.28 : 0.16);
+    // dusk: the lamps must still read as lit, with a small halo; night: they are
+    // the key light
+    mats.reflector.emissiveIntensity = k * (night ? 1.25 : 0.95);
+    mats.bulb.emissiveIntensity = k * (night ? 6.5 : 2.6);
+    mats.lens.emissiveIntensity = k * (night ? 0.28 : 0.42);
   };
   glow(S.lamps.headMats, on);
   glow(S.lamps.podMats, pod);

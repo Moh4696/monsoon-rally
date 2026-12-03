@@ -51,14 +51,26 @@ export function createMaterials(ctx) {
  * opts.darken: albedo multiplier when fully wet (default 0.55)
  * opts.gloss: roughness when fully wet (default 0.1)
  * opts.up: 0..1 how much the effect depends on the surface facing up (default 1)
+ * opts.farRough: minimum roughness beyond opts.farNear metres, reached at
+ *   opts.farFar. A wet surface seen from far away is a broad sheen, not a
+ *   mirror: without this a low sun turns the far hillside into a field of
+ *   white sparks and one huge grazing highlight.
  */
 export function applyWetness(material, opts = {}) {
   const amount = { value: opts.amount ?? 0.7 };
   const darken = opts.darken ?? 0.55;
   const gloss = opts.gloss ?? 0.1;
   const up = opts.up ?? 1;
+  const farRough = opts.farRough ?? null;
+  const farNear = opts.farNear ?? 45;
+  const farFar = opts.farFar ?? 220;
   material.userData.wet = { amount, darken, gloss, up };
-  patchMaterial(material, `wet-${darken}-${gloss}-${up}`, (shader) => {
+  const farChunk =
+    farRough == null
+      ? ''
+      : `
+  roughnessFactor = mix(roughnessFactor, max(roughnessFactor, ${farRough.toFixed(3)}), smoothstep(${farNear.toFixed(1)}, ${farFar.toFixed(1)}, length(vViewPosition)));`;
+  patchMaterial(material, `wet-${darken}-${gloss}-${up}-${farRough}-${farNear}-${farFar}`, (shader) => {
     shader.uniforms.uWet = shared.uWet;
     shader.uniforms.uWetNoise = shared.uWetNoise;
     shader.uniforms.uWetAmount = amount;
@@ -101,7 +113,7 @@ varying vec3 vWetWorldNormal;`
   float wetN = texture2D(uWetNoise, wetUv).r * 0.6 + texture2D(uWetNoise, wetUv * 3.7).r * 0.4;
   float wetK = clamp(uWet * uWetAmount * wetUp * smoothstep(0.18, 0.62, wetN + uWetAmount * 0.45), 0.0, 1.0);
   diffuseColor.rgb *= mix(1.0, ${darken.toFixed(3)}, wetK);
-  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, ${gloss.toFixed(3)}), wetK);
+  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, ${gloss.toFixed(3)}), wetK);${farChunk}
 }`
       );
   });

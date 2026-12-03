@@ -92,10 +92,10 @@ export function build(ctx) {
   group = new THREE.Group();
   group.name = 'cockpit';
 
-  const flock = new THREE.MeshStandardMaterial({ color: 0x2e3134, roughness: 0.97, metalness: 0 });
-  const flockLight = new THREE.MeshStandardMaterial({ color: 0x42474c, roughness: 0.95 });
+  const flock = new THREE.MeshStandardMaterial({ color: 0x4b5057, roughness: 0.97, metalness: 0 });
+  const flockLight = new THREE.MeshStandardMaterial({ color: 0x626870, roughness: 0.95 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x8a9094, roughness: 0.35, metalness: 0.85 });
-  const suede = new THREE.MeshStandardMaterial({ color: 0x202325, roughness: 0.92 });
+  const suede = new THREE.MeshStandardMaterial({ color: 0x34383c, roughness: 0.92 });
   const teal = new THREE.MeshStandardMaterial({ color: 0x0f6f72, roughness: 0.45, metalness: 0.3 });
   const seatMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -142,6 +142,42 @@ export function build(ctx) {
   add(mergeGeometries(dash), flock);
   // a flocked anti-glare pad on top of the dash
   add(box(1.3, 0.012, dLen - 0.06, 0, DASH_Y + 0.026, dMid), flockLight);
+  // a rolled edge along the top of the fascia, so the dash is not one hard slab
+  {
+    const roll = new THREE.CylinderGeometry(0.022, 0.022, 1.44, 14);
+    roll.rotateZ(Math.PI / 2);
+    roll.translate(0, DASH_Y + 0.004, DASH_Z1 + 0.006);
+    add(roll, flockLight);
+  }
+  // --- fascia detail: vents, a switch panel, a kill switch ------------------
+  {
+    const dark = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, metalness: 0.2 });
+    const panel = new THREE.MeshStandardMaterial({ color: 0x33373b, roughness: 0.5, metalness: 0.55 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xb3160f, roughness: 0.35, metalness: 0.1 });
+    const z = DASH_Z1 + 0.012;
+    // vents either side of the binnacle
+    const vents = [], slats = [];
+    for (const x of [0.63, 0.08]) {
+      vents.push(box(0.15, 0.052, 0.012, x, DASH_Y - 0.085, z));
+      for (let i = 0; i < 4; i++) slats.push(box(0.14, 0.004, 0.016, x, DASH_Y - 0.105 + i * 0.013, z + 0.004, 0.5));
+    }
+    add(mergeGeometries(vents), dark);
+    add(mergeGeometries(slats), panel);
+    // switch panel with toggles and a kill switch, low on the fascia
+    add(box(0.26, 0.075, 0.014, 0.08, DASH_Y - 0.175, z), panel);
+    const toggles = [];
+    for (let i = 0; i < 5; i++) {
+      const t = new THREE.CylinderGeometry(0.0045, 0.0045, 0.026, 8);
+      t.rotateX(0.9);
+      t.translate(0.08 - 0.09 + i * 0.03, DASH_Y - 0.168, z + 0.016);
+      toggles.push(t);
+    }
+    add(mergeGeometries(toggles), metal);
+    const kill = new THREE.CylinderGeometry(0.013, 0.013, 0.018, 14);
+    kill.rotateX(Math.PI / 2);
+    kill.translate(0.08 + 0.09, DASH_Y - 0.175, z + 0.012);
+    add(kill, red);
+  }
 
   // --- instruments ---
   const bin = new THREE.Group();

@@ -75,6 +75,7 @@ export function update(dt, ctx) {
   }
 
   const mode = photoActive ? 'photo' : ctx.settings.camera;
+  ctx.cameraMode = mode;
   const b = carBasis(ctx);
   const speedK = Math.min(1, Math.abs(car.speed) / 45);
 

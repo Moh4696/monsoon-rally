@@ -207,6 +207,7 @@ async function boot() {
   ctx.reflection = createReflection(ctx);
   ctx.reflection.interval = 2; // every other frame: halves the cost of the mirror pass
   window.__ctx = ctx;
+  window.__THREE = THREE; // diagnostics only (tools/_probe.mjs raycasts through pixels)
 
   // ---- loading screen ----
   const linesEl = $('loadlines'), barEl = $('bar').firstElementChild;

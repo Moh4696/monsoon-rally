@@ -223,12 +223,12 @@ export function build(ctx) {
         vec3 toCam = uCam - p;
         float dist = length(toCam);
         vec3 side = normalize(cross(fall, toCam / max(dist, 0.001)));
-        float len = 0.36 + aSeed.w * 0.42;
+        float len = (0.36 + aSeed.w * 0.42) * min(1.0, dist * 0.2);
         float w = 0.006 + 0.007 * fract(aSeed.w * 7.31);
         float wEff = max(w, uPix * dist * 1.25);
         vec3 wp = p + fall * (position.y * len) + side * (position.x * wEff);
         vec4 mv = viewMatrix * vec4(wp, 1.0);
-        vA = smoothstep(0.5, 2.2, dist) * (1.0 - smoothstep(uBox * 0.36, uBox * 0.5, dist)) * (w / wEff);
+        vA = smoothstep(1.2, 4.5, dist) * (1.0 - smoothstep(uBox * 0.36, uBox * 0.5, dist)) * (w / wEff);
         vLit = min(lampLight(p), 1.2);
         gl_Position = projectionMatrix * mv;
       }`,
@@ -420,11 +420,15 @@ export function build(ctx) {
         void main() {
           vec2 p = vW.xz * 0.011 + vec2(uTime * 0.010, uTime * 0.004) + vW.y * 0.37;
           float n = fbm4(p) * 0.7 + fbm4(p * 3.1 + 11.0) * 0.3;
-          float a = smoothstep(0.30, 0.66, n);
+          float a = smoothstep(0.18, 0.8, n);
           float r = length(vW.xz - uCam.xz);
           a *= 1.0 - smoothstep(230.0, 430.0, r);
           a *= smoothstep(8.0, 30.0, r);
           a *= smoothstep(1.0, 6.0, abs(uCam.y - vW.y));
+          // mist is a volume, not a floor: seen from above the sheet has to thin
+          // out, or it reads as a white lake in the valley
+          vec3 toSheet = normalize(vW - uCam);
+          a *= 1.0 - 0.8 * smoothstep(0.12, 0.5, abs(toSheet.y));
           gl_FragColor = vec4(uColor, a * uOpacity);
         }`,
       transparent: true,
@@ -506,13 +510,13 @@ export function build(ctx) {
     mist: { sheets, puffs, baseY: mistBaseY },
     setTime(t) {
       night = t === 'night';
-      key.intensity = night ? 0.55 : 3.7;
-      key.color.setRGB(night ? 0.2 : 1.0, night ? 0.28 : 0.62, night ? 0.42 : 0.38);
+      key.intensity = night ? 0.95 : 3.1;
+      key.color.setRGB(night ? 0.24 : 1.0, night ? 0.33 : 0.62, night ? 0.5 : 0.38);
       key.castShadow = !night;
-      hemi.intensity = night ? 0.85 : 1.75;
-      hemi.color.setRGB(night ? 0.1 : 0.36, night ? 0.14 : 0.45, night ? 0.22 : 0.56);
-      hemi.groundColor.setRGB(night ? 0.012 : 0.06, night ? 0.014 : 0.045, night ? 0.02 : 0.035);
-      fog.color.setRGB(night ? 0.02 : 0.2, night ? 0.028 : 0.23, night ? 0.042 : 0.26);
+      hemi.intensity = night ? 1.6 : 1.95;
+      hemi.color.setRGB(night ? 0.16 : 0.36, night ? 0.21 : 0.45, night ? 0.32 : 0.56);
+      hemi.groundColor.setRGB(night ? 0.03 : 0.06, night ? 0.035 : 0.045, night ? 0.05 : 0.035);
+      fog.color.setRGB(night ? 0.036 : 0.2, night ? 0.046 : 0.23, night ? 0.066 : 0.26);
       fog.density = night ? 0.0036 : 0.0028;
       rainMat.uniforms.uColor.value.setRGB(night ? 0.2 : 0.62, night ? 0.25 : 0.68, night ? 0.33 : 0.74);
       rainMat.uniforms.uOpacity.value = night ? 0.2 : 0.32;

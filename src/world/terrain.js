@@ -62,6 +62,17 @@ function heightAt(x, z) {
     const ditch = Math.exp(-Math.pow((ad - edge - 1.3) / 0.8, 2));
     h -= 0.16 * ditch * (1 - tw);
   }
+  // the stream bed either side of the ford: the water sheet runs out past the
+  // verge, so the ground has to fall away under it and rise again beyond
+  const sp = st.features.splash;
+  if (sp) {
+    const ds = (info.s - sp.s) / 5.5;
+    if (Math.abs(ds) < 2.2 && ad > edge) {
+      const along = Math.exp(-ds * ds * 1.2);
+      const across = smoothstep(edge + 0.5, edge + 3.2, ad) * (1 - smoothstep(edge + 6.5, edge + 10, ad));
+      h -= 0.62 * along * across;
+    }
+  }
   return h;
 }
 
@@ -80,11 +91,11 @@ function makeMaterial(ctx) {
       let r = 0.215 + n * 0.1 + f * 0.05;
       let gr = 0.135 + n * 0.07 + f * 0.035;
       let b = 0.09 + n * 0.04 + f * 0.028;
-      // grass and moss patches
-      const k = smoothstep(0.34, 0.56, g) * 0.62;
-      r = r * (1 - k) + (0.12 + f * 0.07) * k;
-      gr = gr * (1 - k) + (0.24 + f * 0.12) * k;
-      b = b * (1 - k) + (0.09 + f * 0.04) * k;
+      // grass and moss patches: soft edges, or the ground reads as camouflage
+      const k = smoothstep(0.22, 0.72, g) * 0.55;
+      r = r * (1 - k) + (0.16 + f * 0.08) * k;
+      gr = gr * (1 - k) + (0.3 + f * 0.14) * k;
+      b = b * (1 - k) + (0.11 + f * 0.05) * k;
       // leaf litter: small warm flecks
       const l = tileFbm2(u * 61 + 9.1, v * 61 + 3.3, 61, 2) * 0.5 + 0.5;
       const lk = smoothstep(0.72, 0.82, l) * 0.5;
@@ -101,14 +112,15 @@ function makeMaterial(ctx) {
     1.5,
     { aniso: 16 }
   );
-  material = new THREE.MeshStandardMaterial({
+  material = new THREE.MeshPhysicalMaterial({
+    specularIntensity: 0.5,
     map: albedo,
     normalMap: normal,
     normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 0.94,
     metalness: 0,
   });
-  applyWetness(material, { amount: 0.32, darken: 0.68, gloss: 0.24 });
+  applyWetness(material, { amount: 0.32, darken: 0.8, gloss: 0.34, farRough: 0.9, farNear: 38, farFar: 190 });
   // steep risers and cuttings show bare red soil; flats keep their cover
   patchMaterial(material, 'terrain-slope', (shader) => {
     shader.uniforms.uSlopeNoise = { value: ctx.mats.tex.noise };
@@ -130,7 +142,7 @@ uniform sampler2D uSlopeNoise;`
   // aerial perspective: the tiling speckle has to dissolve with distance
   float tDist = length(vViewPosition);
   float tMacro = texture2D(uSlopeNoise, vWetWorldPos.xz * 0.012).r;
-  vec3 tAvg = mix(vec3(0.105, 0.125, 0.07), vec3(0.14, 0.13, 0.075), tMacro);
+  vec3 tAvg = mix(vec3(0.15, 0.175, 0.1), vec3(0.2, 0.175, 0.1), tMacro);
   diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(16.0, 105.0, tDist) * 0.74);
 }`
       );

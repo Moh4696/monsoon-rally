@@ -206,7 +206,7 @@ function teaSprigTexture(rng) {
 
 /** One leaf filling the card: used by the real-geometry leaves near the anchor. */
 function singleLeafTexture() {
-  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.22, g: 0.42, b: 0.13 }]);
+  return leafTexture(64, [{ x: 0.5, y: 0.5, ang: Math.PI / 2, len: 0.98, wid: 0.56, r: 0.15, g: 0.28, b: 0.09 }]);
 }
 
 /** Silver oak: a pinnate spray, grey green with a paler underside. */
@@ -558,7 +558,7 @@ function teaLeafCloudGeo(rng, count) {
     const rot = rng.range(0, Math.PI * 2);
     const ax = [t1[0] * Math.cos(rot) + t2[0] * Math.sin(rot), t1[1] * Math.cos(rot) + t2[1] * Math.sin(rot), t1[2] * Math.cos(rot) + t2[2] * Math.sin(rot)];
     const sd = cross(n, ax);
-    const len = rng.range(0.07, 0.11), wid = len * rng.range(0.4, 0.5);
+    const len = rng.range(0.045, 0.075), wid = len * rng.range(0.42, 0.55);
     const fold = wid * 0.2;
     const shade = 0.55 + 0.6 * clamp(p[1] / TEA_HGT, 0, 1);
     const hue = rng.range(0.78, 1.2);
@@ -662,19 +662,19 @@ function oakGeos(rng, variant) {
     leaf.quad(k0, k1, k2, k3);
   };
   for (const [tx, ty, tz, len, f] of tips) {
-    const reach = 1.5 + len * 0.45;
-    for (let i = 0; i < 13; i++) {
+    const reach = 1.3 + len * 0.5;
+    for (let i = 0; i < 32; i++) {
       const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * reach;
       const rim = rr / reach;
       const tilt = rim > 0.55 ? rng.range(0.45, 1.25) * (rng.chance(0.5) ? 1 : -1) : rng.range(-0.4, 0.4);
-      card(tx + Math.cos(a) * rr, ty + rng.range(-0.7, 0.35) - rim * 0.55, tz + Math.sin(a) * rr, rng.range(1.0, 1.7), 0.68 + 0.34 * f, tilt);
+      card(tx + Math.cos(a) * rr, ty + rng.range(-0.9, 0.45) - rim * 0.6, tz + Math.sin(a) * rr, rng.range(0.55, 1.05), 0.68 + 0.34 * f, tilt);
     }
   }
   const [tx0, tz0] = axis(H);
-  for (let i = 0; i < 16; i++) {
-    const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * 2.1;
-    const rim = rr / 2.1;
-    card(tx0 + Math.cos(a) * rr, H + rng.range(-1.0, 0.7) - rim * 0.5, tz0 + Math.sin(a) * rr, rng.range(1.0, 1.6), 1.02, rim > 0.5 ? rng.range(0.4, 1.2) * rng.sign() : rng.range(-0.4, 0.4));
+  for (let i = 0; i < 34; i++) {
+    const a = rng.range(0, 6.283), rr = Math.sqrt(rng.next()) * 2.3;
+    const rim = rr / 2.3;
+    card(tx0 + Math.cos(a) * rr, H + rng.range(-1.2, 0.8) - rim * 0.5, tz0 + Math.sin(a) * rr, rng.range(0.55, 1.0), 1.02, rim > 0.5 ? rng.range(0.4, 1.2) * rng.sign() : rng.range(-0.4, 0.4));
   }
   return { bark: bark.build(), leaf: leaf.build(), height: H };
 }
@@ -1099,7 +1099,7 @@ export function build(ctx) {
   const heroMat = new THREE.MeshStandardMaterial({
     map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0,
   });
-  applyWet(heroMat, { amount: 0.6, darken: 0.68, gloss: 0.48, up: 0.5 });
+  applyWet(heroMat, { amount: 0.5, darken: 0.72, gloss: 0.4, up: 0.5 });
   leafPatch(heroMat, { transl: 0.3, sway: 0.012, key: 'hero' });
 
   const hedgeMat = new THREE.MeshStandardMaterial({
@@ -1275,7 +1275,7 @@ export function build(ctx) {
   if (anchor) {
     const near = tea.filter((b) => Math.hypot(b.x - anchor.bush.x, b.z - anchor.bush.z) < 3.6);
     heroCount = near.length;
-    const geo = teaLeafCloudGeo(rGeo.fork(30), 300);
+    const geo = teaLeafCloudGeo(rGeo.fork(30), 620);
     teaMeshes.push(...instancedChunks(scene, geo, heroMat, near, { cell: 1e6, name: 'tea-hero' }));
   }
 
@@ -1406,9 +1406,9 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
     () => [0.05, 0.075, 0.05]
   );
   const rings = [
-    { r0: Rin, r1: Rin + 240, ang: 4.0, na: 200 },
-    { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 200 },
-    { r0: Rin + 840, r1: Rin + 1400, ang: 8.3, na: 220 },
+    { r0: Rin, r1: Rin + 240, ang: 4.0, na: 420 },
+    { r0: Rin + 340, r1: Rin + 720, ang: 6.3, na: 420 },
+    { r0: Rin + 840, r1: Rin + 1400, ang: 8.3, na: 460 },
   ];
   const prof = (t) => (t < 0.5 ? Math.pow(smoothstep(0, 0.5, t), 0.85) : 1 - 0.55 * smoothstep(0.5, 1, t));
   for (const ring of rings) {
@@ -1419,12 +1419,15 @@ function buildHills(ctx, st, hillMat, ridgeMat) {
         const H = Math.tan((ring.ang * Math.PI) / 180) * crestR * boost(dx, dz) * (0.66 + 0.68 * (fbm2(dx * 2.2 + ring.r0 * 0.01, dz * 2.2 - 7.3, 3) * 0.5 + 0.5));
         const p = prof(t);
         const spur = (fbm2(x / 420 + 3.7, z / 420 - 1.9, 3) - 0.5) * 0.5 * H * (0.3 + 0.7 * p);
-        return st.fieldY(x, z) - 22 + H * p + spur;
+        // tree tops: a forested skyline is never a smooth line
+        const canopy = (fbm2(x / 38 + 9.1, z / 38 - 4.4, 2) - 0.5) * 0.11 * H * p;
+        return st.fieldY(x, z) - 22 + H * p + spur + canopy;
       },
       (t) => clamp(1 - prof(t) * 1.2, 0, 1),
       (x, z, t) => {
         const n = fbm2(x / 120, z / 120, 3) * 0.5 + 0.5;
-        const k = 0.75 + 0.5 * n + 0.25 * t;
+        const fine = fbm2(x / 34 + 1.7, z / 34 + 8.2, 2) * 0.5 + 0.5;
+        const k = 0.7 + 0.45 * n + 0.22 * fine + 0.25 * t;
         return [0.03 * k, 0.055 * k, 0.06 * k]; // cool forest green: rain haze eats the warm light
       }
     );

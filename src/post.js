@@ -74,6 +74,29 @@ export function build(ctx) {
   composer.addPass(n8ao);
 
   bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.3, 0.7, 1.35);
+  // Firefly clamp. The stock high-pass hands the blur whatever luminance it
+  // finds, so one mirror-like pixel of the low sun (hundreds of nits) becomes a
+  // ball of light. Clamping the high-pass input keeps lamps and wet highlights
+  // glowing and stops a single specular from swallowing the frame.
+  bloom.highPassUniforms.uClamp = { value: 2.4 };
+  bloom.materialHighPassFilter.fragmentShader = /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec3 defaultColor;
+    uniform float defaultOpacity;
+    uniform float luminosityThreshold;
+    uniform float smoothWidth;
+    uniform float uClamp;
+    varying vec2 vUv;
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      float v = luminance(texel.xyz);
+      texel.rgb *= v > uClamp ? uClamp / v : 1.0;
+      v = min(v, uClamp);
+      vec4 outputColor = vec4(defaultColor.rgb, defaultOpacity);
+      float alpha = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v);
+      gl_FragColor = mix(outputColor, texel, alpha);
+    }`;
+  bloom.materialHighPassFilter.needsUpdate = true;
   composer.addPass(bloom);
 
   output = new OutputPass();
