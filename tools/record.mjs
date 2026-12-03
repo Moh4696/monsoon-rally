@@ -63,11 +63,15 @@ window.__tick = () => {
   if (T.finT !== null && T.stopT === null && s > 2790 && Math.abs(c.car.speed) < 3) {
     T.stopT = t;
     window.debugAPI.autopilot(false);
-    // hold it on the slope, or it creeps at 2-3 km/h and the photo orbit
-    // (which needs the car stopped) never arrives
     c.inputOverride = { throttle: 0, brake: 1, steer: 0, handbrake: true };
   }
-  if (T.stopT !== null && t - T.stopT > 13) T.done = true;
+  // two seconds of brake to bring it to rest, then the handbrake alone: the
+  // brake counts as driving input, and the photo orbit needs four idle seconds
+  if (T.stopT !== null && !F.park && t - T.stopT > 2) {
+    F.park = 1;
+    c.inputOverride = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+  }
+  if (T.stopT !== null && t - T.stopT > 16) T.done = true;
 };`;
 
 async function open(extraArgs = []) {
