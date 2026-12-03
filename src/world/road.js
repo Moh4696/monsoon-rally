@@ -238,14 +238,14 @@ vec3 pRing = vec3(0.0);
   // the mesh edge reads as a grey slab
   float pEdge = 1.0 - smoothstep(0.39, 0.485, abs(vRoad.y - 0.5));
   float pRaw = pMask * pEdge + (pN - 0.5) * 0.2;
-  pWater = smoothstep(0.5, 0.6, pRaw);
+  pWater = smoothstep(0.46, 0.62, pRaw);
   // a damp halo around standing water
   float pDamp = smoothstep(0.1, 0.5, pRaw);
   diffuseColor.rgb *= mix(1.0, 0.6, pDamp);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016, 0.02, 0.024), pWater * 0.93);
   roughnessFactor = mix(roughnessFactor, 0.14, pWater);
   // far field: a broad sheen, not a mirror
-  roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.62), smoothstep(40.0, 220.0, length(vViewPosition)));
+  roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.86), smoothstep(30.0, 150.0, length(vViewPosition)));
   // rain rings on the standing water
   pRing = rainRings(vWetWorldPos.xz * 2.6, uRoadTime) * pWater;
   diffuseColor.rgb += vec3(0.05, 0.055, 0.06) * pRing.z;

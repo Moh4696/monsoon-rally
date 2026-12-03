@@ -131,6 +131,15 @@ function makeMaterial(ctx) {
 uniform sampler2D uSlopeNoise;`
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // a low sun at a grazing angle turns the tiling normal map into speckle on
+  // the far hillside; flatten it with distance
+  normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(25.0, 130.0, length(vViewPosition)) * 0.92));
+}`
+      )
+      .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
 {
@@ -143,7 +152,7 @@ uniform sampler2D uSlopeNoise;`
   float tDist = length(vViewPosition);
   float tMacro = texture2D(uSlopeNoise, vWetWorldPos.xz * 0.012).r;
   vec3 tAvg = mix(vec3(0.15, 0.175, 0.1), vec3(0.2, 0.175, 0.1), tMacro);
-  diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(14.0, 150.0, tDist) * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tAvg, smoothstep(14.0, 150.0, tDist) * 0.96);
 }`
       );
   });
