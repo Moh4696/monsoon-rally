@@ -112,12 +112,36 @@ try {
   check('Space is the handbrake', hb === true);
 
   // --- single-key actions ---
-  const camBefore = (await g()).camera;
+  // keep the photo camera out of the way while the cycle is checked
+  await page.evaluate(() => {
+    window.__ctx.lastInputTime = 1e9;
+  });
+  await page.waitForTimeout(200);
+  const camBefore = await page.evaluate(() => window.__ctx.cameraMode);
   await page.keyboard.press('KeyC');
-  const camAfter = (await g()).camera;
+  await page.waitForTimeout(200); // cameraMode is written by the frame loop
+  const camAfter = await page.evaluate(() => window.__ctx.cameraMode);
   check('C cycles the camera', camAfter !== camBefore, `${camBefore} -> ${camAfter}`);
-  for (let i = 0; i < 4; i++) await page.keyboard.press('KeyC');
-  check('C cycles back round', (await g()).camera === camBefore, (await g()).camera);
+  const seen = [camAfter];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('KeyC');
+    await page.waitForTimeout(200);
+    seen.push(await page.evaluate(() => window.__ctx.cameraMode));
+  }
+  check('C cycles through four views and back', seen[3] === camBefore && new Set(seen).size === 4, seen.join(' > '));
+  // the photo orbit takes over when the car has been stopped for four seconds
+  await page.evaluate(() => {
+    const c = window.__ctx;
+    c.car.place(300, 0, 0);
+    c.lastInputTime = c.clock.t - 10;
+  });
+  await page.waitForTimeout(1200);
+  const photo = await page.evaluate(() => window.__ctx.cameraMode);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(400);
+  const afterInput = await page.evaluate(() => window.__ctx.cameraMode);
+  await page.keyboard.up('KeyW');
+  check('photo camera after four seconds stopped, released by input', photo === 'photo' && afterInput !== 'photo', `${photo} -> ${afterInput}`);
 
   await page.keyboard.press('KeyN');
   check('N toggles night', (await g()).timeOfDay === 'night');
